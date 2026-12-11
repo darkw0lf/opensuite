@@ -1,0 +1,914 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSuite-rs</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2326639c'/%3E%3Cpath d='M9 16a7 7 0 1 0 14 0a7 7 0 1 0-14 0' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#1e1f22;--bg2:#26272b;--bg3:#2e3035;--line:#3a3c42;--fg:#e3e4e6;--muted:#9a9ca3;
+  --accent:#3d8fd1;--accent2:#26639c;--ok:#3fae6a;--warn:#e0a030;--bad:#e05252;--info:#5b9bd5;
+  --hi:#c62828;--me:#ef6c00;--lo:#d4a017;--inf:#4f86c6;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+a{color:var(--accent)}
+button,select,input,textarea{font:inherit;color:var(--fg);background:var(--bg3);border:1px solid var(--line);border-radius:4px}
+button{padding:4px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent2);border-color:var(--accent2)}
+button.primary:hover{background:var(--accent)}
+button.danger{border-color:#6b2c2c}
+button.on{background:var(--accent2);border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default;border-color:var(--line)!important}
+button.primary:disabled{background:var(--bg3)}
+input,select{padding:3px 6px}
+input[type=checkbox]{vertical-align:middle}
+textarea{font-family:var(--mono);font-size:12px;padding:6px;resize:none;width:100%;height:100%;white-space:pre;tab-size:4}
+header{display:flex;align-items:center;gap:14px;background:var(--bg2);border-bottom:1px solid var(--line);padding:0 10px;height:40px;flex:none}
+header .brand{font-weight:700;letter-spacing:.3px;display:flex;align-items:center;gap:7px}
+header .brand svg{width:20px;height:20px}
+nav.tabs{display:flex;gap:2px;height:100%}
+nav.tabs button{border:0;border-radius:0;background:none;padding:0 13px;height:100%;color:var(--muted);border-bottom:2px solid transparent}
+nav.tabs button.active{color:var(--fg);border-bottom-color:var(--accent)}
+nav.tabs .badge{background:var(--bad);color:#fff;border-radius:8px;padding:0 6px;margin-left:5px;font-size:11px}
+header .status{margin-left:auto;color:var(--muted);font-size:12px;display:flex;gap:12px;align-items:center}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:4px}
+.dot.ok{background:var(--ok)}
+main{flex:1;min-height:0;position:relative}
+section.page{position:absolute;inset:0;display:none;flex-direction:column;min-height:0}
+section.page.active{display:flex}
+.toolbar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--bg2);flex:none;flex-wrap:wrap}
+.toolbar .sep{width:1px;height:20px;background:var(--line)}
+.muted{color:var(--muted)}
+.grow{flex:1}
+.split-v{display:flex;flex-direction:column;flex:1;min-height:0}
+.split-h{display:flex;flex:1;min-height:0}
+.split-h>*{flex:1;min-width:0}
+.pane{display:flex;flex-direction:column;min-height:0;min-width:0;border-right:1px solid var(--line)}
+.pane:last-child{border-right:0}
+.pane h3{margin:0;padding:6px 10px;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--bg2);display:flex;align-items:center;gap:8px}
+.resizer{height:5px;cursor:row-resize;background:var(--line);flex:none}
+.resizer:hover{background:var(--accent)}
+.tablewrap{overflow:auto;flex:1;min-height:0}
+table.grid{border-collapse:collapse;width:100%;font-size:12px}
+table.grid th{position:sticky;top:0;background:var(--bg3);text-align:left;font-weight:600;padding:4px 6px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none;z-index:1}
+table.grid td{padding:3px 6px;border-bottom:1px solid #2a2c30;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
+table.grid tr:hover td{background:#2b2e34}
+table.grid tr.sel td{background:#24476a !important}
+table.grid tr.oos td{color:#777}
+tr.hl-red td{background:#4a2224}tr.hl-orange td{background:#4a3520}tr.hl-yellow td{background:#45421f}tr.hl-green td{background:#1f3d2a}tr.hl-blue td{background:#1f3049}tr.hl-purple td{background:#382547}
+.sev{display:inline-block;padding:0 7px;border-radius:3px;color:#fff;font-size:11px;font-weight:600}
+.sev-High{background:var(--hi)}.sev-Medium{background:var(--me)}.sev-Low{background:var(--lo);color:#222}.sev-Information{background:var(--inf)}
+.viewer{display:flex;flex-direction:column;flex:1;min-height:0}
+.viewer .vtabs{display:flex;gap:2px;padding:4px 6px 0;border-bottom:1px solid var(--line);background:var(--bg2);align-items:flex-end}
+.viewer .vtabs button{border-radius:4px 4px 0 0;border-bottom:0;background:none;padding:3px 10px;color:var(--muted)}
+.viewer .vtabs button.active{background:var(--bg);color:var(--fg);border-color:var(--line)}
+.viewer .vtabs .info{margin-left:auto;color:var(--muted);font-size:11px;padding:0 6px 4px}
+.viewer .vbody{flex:1;min-height:0;position:relative}
+.viewer .vbody>*{position:absolute;inset:0;border:0;border-radius:0}
+.viewer pre{margin:0;overflow:auto;padding:6px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all}
+.viewer iframe{background:#fff;width:100%;height:100%}
+.viewer .hdrs{overflow:auto}
+.empty{color:var(--muted);padding:20px;text-align:center}
+.cards{display:flex;gap:10px;padding:10px;flex-wrap:wrap}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:12px 14px;min-width:150px}
+.card .n{font-size:26px;font-weight:700}
+.card .l{color:var(--muted);font-size:12px}
+.form{display:grid;grid-template-columns:170px 1fr;gap:8px 12px;padding:12px;align-items:center;max-width:820px}
+.form label{color:var(--muted)}
+.box{padding:12px 14px;border-bottom:1px solid var(--line)}
+.box h2{font-size:14px;margin:0 0 8px}
+.progress{height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;min-width:120px}
+.progress>div{height:100%;background:var(--accent)}
+.tree{overflow:auto;flex:1;font-size:12px;padding:4px 0}
+.tree .node{padding:2px 6px;cursor:pointer;white-space:nowrap}
+.tree .node:hover{background:#2b2e34}
+.tree .node.sel{background:#24476a}
+.tree .node .tw{display:inline-block;width:14px;color:var(--muted)}
+.tree .node.oos{color:#777}
+.advisory{padding:10px 14px;overflow:auto;flex:1}
+.advisory h2{margin:0 0 6px;font-size:16px}
+.advisory pre{background:var(--bg3);padding:8px;border-radius:4px;white-space:pre-wrap;word-break:break-all;font-family:var(--mono);font-size:12px}
+.rtabs{display:flex;gap:2px;padding:4px 8px 0;background:var(--bg2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.rtabs .t{padding:3px 10px;border:1px solid var(--line);border-bottom:0;border-radius:4px 4px 0 0;cursor:pointer;color:var(--muted);display:flex;gap:6px;align-items:center}
+.rtabs .t.active{background:var(--bg);color:var(--fg)}
+.rtabs .t .x{opacity:.5}.rtabs .t .x:hover{opacity:1;color:var(--bad)}
+.diff{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all;padding:6px;overflow:auto;flex:1}
+.d-deleted{background:#5c2427}.d-added{background:#1f4d2c}.d-modified{background:#5a4a1a}
+.d-ph{background:#333;opacity:.6}
+.decoder-panel{border-bottom:1px solid var(--line);display:flex;min-height:130px;flex:none}
+.decoder-panel textarea{height:auto;min-height:130px;flex:1;border:0;border-radius:0;white-space:pre-wrap;word-break:break-all}
+.decoder-panel .ops{width:230px;padding:8px;display:flex;flex-direction:column;gap:6px;background:var(--bg2);border-left:1px solid var(--line)}
+.menu{position:fixed;background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:4px 0;z-index:100;min-width:230px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.menu div{padding:5px 14px;cursor:pointer}
+.menu div:hover{background:var(--accent2)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.toast{position:fixed;bottom:16px;right:16px;background:var(--bg3);border:1px solid var(--line);border-left:4px solid var(--accent);padding:8px 14px;border-radius:4px;z-index:200;max-width:480px}
+.toast.err{border-left-color:var(--bad)}
+.rules td input,.rules td select{width:100%}
+.scroll{overflow:auto;flex:1;min-height:0}
+.kbd{font-family:var(--mono);background:var(--bg3);padding:0 4px;border-radius:3px;border:1px solid var(--line)}
+#login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:300}
+#login .card{width:440px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#26639c"/><path d="M9 16a7 7 0 1 0 14 0a7 7 0 1 0-14 0" fill="none" stroke="#fff" stroke-width="3"/></svg>OpenSuite-rs</div>
+  <nav class="tabs" id="nav">
+    <button data-page="dashboard" class="active">Tableau de bord</button>
+    <button data-page="target">Cible</button>
+    <button data-page="proxy">Proxy<span class="badge" id="pendingBadge" hidden>0</span></button>
+    <button data-page="repeater">Répéteur</button>
+    <button data-page="decoder">Décodeur</button>
+    <button data-page="comparer">Comparateur</button>
+    <button data-page="logger">Journal</button>
+    <button data-page="settings">Paramètres</button>
+  </nav>
+  <div class="status"><span><span class="dot" id="liveDot"></span><span id="liveTxt">hors ligne</span></span><span id="proxyAddr"></span><span id="projName"></span></div>
+</header>
+
+<main>
+<!-- ================= DASHBOARD ================= -->
+<section class="page active" id="page-dashboard">
+  <div class="cards" id="sevCards"></div>
+  <div class="split-h">
+    <div class="pane" style="flex:0 0 430px">
+      <h3>Nouveau scan</h3>
+      <div class="form" style="grid-template-columns:110px 1fr">
+        <label>URL</label><input id="scanUrl" placeholder="https://cible.exemple/">
+        <label>Configuration</label>
+        <select id="scanTier"><option value="Lightweight">Légère</option><option value="Fast">Rapide</option><option value="Balanced" selected>Équilibrée</option><option value="Deep">Approfondie</option></select>
+        <label>Étapes</label><span><label><input type="checkbox" id="scanCrawl" checked> Exploration</label> &nbsp; <label><input type="checkbox" id="scanAudit" checked> Audit actif</label></span>
+        <label>Cookies</label><label><input type="checkbox" id="scanCookies"> Tester aussi les cookies</label>
+        <label>En-têtes</label><textarea id="scanHeaders" style="height:60px" placeholder="Cookie: session=...&#10;Authorization: Bearer ..."></textarea>
+        <span></span><button class="primary" id="scanGo">Lancer le scan</button>
+      </div>
+      <div class="box muted" style="font-size:12px">Le crawl reste dans le périmètre défini (ou sur l'origine de départ si aucun périmètre n'est défini). L'audit actif envoie des charges d'attaque : ne scannez que des cibles pour lesquelles vous avez une autorisation écrite.</div>
+      <h3>Tâches</h3>
+      <div class="tablewrap"><table class="grid" id="scanTable"><thead><tr><th>#</th><th>Cible</th><th>État</th><th>Progression</th><th>Req.</th><th></th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="pane">
+      <h3>Problèmes détectés <span class="grow"></span><button id="reportOpen">Rapport HTML</button><button id="reportDl">Télécharger</button></h3>
+      <div class="split-v">
+        <div class="tablewrap" style="flex:0 0 45%"><table class="grid" id="dashIssues"><thead><tr><th>Sévérité</th><th>Problème</th><th>URL</th><th>Paramètre</th><th>Confiance</th></tr></thead><tbody></tbody></table></div>
+        <div class="resizer"></div>
+        <div class="advisory" id="dashAdvisory"><div class="empty">Sélectionnez un problème.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= TARGET ================= -->
+<section class="page" id="page-target">
+  <div class="toolbar"><b>Plan du site</b><label><input type="checkbox" id="treeScope"> Périmètre uniquement</label><span class="sep"></span>
+    <b>Périmètre</b><input id="scopeInput" placeholder="https://app.exemple.com/" style="width:280px"><label><input type="checkbox" id="scopeSub"> sous-domaines</label>
+    <button id="scopeInc">Inclure</button><button id="scopeExc">Exclure</button></div>
+  <div class="split-h">
+    <div class="pane" style="flex:0 0 320px">
+      <h3>Hôtes et chemins</h3>
+      <div class="tree" id="tree"></div>
+      <h3>Périmètre</h3>
+      <div class="scroll" style="flex:0 0 170px" id="scopeList"></div>
+    </div>
+    <div class="pane">
+      <div class="split-v">
+        <div class="tablewrap" style="flex:0 0 32%"><table class="grid" id="targetTable"><thead></thead><tbody></tbody></table></div>
+        <div class="resizer"></div>
+        <div class="split-h" id="targetMsgs"></div>
+      </div>
+    </div>
+    <div class="pane" style="flex:0 0 380px">
+      <h3>Problèmes</h3>
+      <div class="tablewrap" style="flex:0 0 40%"><table class="grid" id="targetIssues"><tbody></tbody></table></div>
+      <div class="advisory" id="targetAdvisory"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PROXY ================= -->
+<section class="page" id="page-proxy">
+  <div class="toolbar">
+    <button id="interceptBtn">Interception désactivée</button>
+    <label><input type="checkbox" id="interceptResp"> Intercepter les réponses</label>
+    <span class="sep"></span>
+    <button class="primary" id="fwdBtn" disabled>Transférer</button>
+    <button id="dropBtn" disabled>Abandonner</button>
+    <label><input type="checkbox" id="fwdResp"> + intercepter sa réponse</label>
+    <button id="pendRep" disabled>→ Répéteur</button>
+    <span class="muted" id="pendInfo"></span>
+    <span class="grow"></span>
+    <span class="muted">Navigateur → proxy <span class="kbd" id="proxyAddr2"></span> · certificat : <a href="#" id="caLink">opensuite-ca.der</a></span>
+  </div>
+  <div class="split-v">
+    <div class="viewer-host" id="interceptHost" style="flex:0 0 34%;display:flex;min-height:0"></div>
+    <div class="resizer"></div>
+    <div class="pane" style="flex:1;border:0">
+      <h3>Historique HTTP</h3>
+      <div class="toolbar" id="histFilters"></div>
+      <div class="split-v">
+        <div class="tablewrap" style="flex:0 0 45%"><table class="grid" id="histTable"><thead></thead><tbody></tbody></table></div>
+        <div class="resizer"></div>
+        <div class="split-h" id="histMsgs"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= REPEATER ================= -->
+<section class="page" id="page-repeater">
+  <div class="rtabs" id="repTabs"></div>
+  <div class="toolbar">
+    <button class="primary" id="repSend">Envoyer</button><button id="repBack" title="Précédent">◀</button><button id="repFwd" title="Suivant">▶</button>
+    <span class="sep"></span>
+    Cible <input id="repHost" style="width:220px"><input id="repPort" style="width:70px"><label><input type="checkbox" id="repTls"> HTTPS</label>
+    <label><input type="checkbox" id="repFix" checked> Mettre à jour Content-Length</label>
+    <button id="repScan">Audit actif</button><button id="repCurl">Copier en curl</button>
+    <span class="grow"></span><span class="muted" id="repInfo"></span>
+  </div>
+  <div class="split-h" id="repMsgs"></div>
+</section>
+
+<!-- ================= DECODER ================= -->
+<section class="page" id="page-decoder">
+  <div class="scroll" id="decStack"></div>
+</section>
+
+<!-- ================= COMPARER ================= -->
+<section class="page" id="page-comparer">
+  <div class="toolbar"><button id="cmpPaste">Ajouter un texte</button><button id="cmpClear" class="danger">Vider</button><span class="sep"></span>
+    A <select id="cmpA" style="max-width:300px"></select> B <select id="cmpB" style="max-width:300px"></select>
+    <button class="primary" id="cmpWords">Comparer les mots</button><button id="cmpBytes">Comparer les octets</button><span class="muted" id="cmpInfo"></span></div>
+  <div class="split-h" id="cmpOut"><div class="pane"><h3>A</h3><div class="diff" id="cmpLeft"></div></div><div class="pane"><h3>B</h3><div class="diff" id="cmpRight"></div></div></div>
+</section>
+
+<!-- ================= LOGGER ================= -->
+<section class="page" id="page-logger">
+  <div class="toolbar" id="logFilters"></div>
+  <div class="split-v">
+    <div class="tablewrap" style="flex:0 0 50%"><table class="grid" id="logTable"><thead></thead><tbody></tbody></table></div>
+    <div class="resizer"></div>
+    <div class="split-h" id="logMsgs"></div>
+  </div>
+</section>
+
+<!-- ================= SETTINGS ================= -->
+<section class="page" id="page-settings">
+  <div class="scroll">
+    <div class="box"><h2>Projet</h2>
+      <div class="toolbar" style="background:none;border:0;padding:0">Fichier <input id="projPath" style="width:380px" placeholder="~/pentests/client.opensuite.json">
+      <button id="projSave" class="primary">Enregistrer</button><button id="projLoad">Ouvrir</button><button id="projExport">Exporter (téléchargement)</button></div>
+      <p class="muted">Le projet contient l'historique, les problèmes, le périmètre, les règles, les onglets du répéteur et du comparateur. Lancé avec <span class="kbd">--project</span>, il est enregistré toutes les minutes et à l'arrêt.</p></div>
+    <div class="box"><h2>Certificat de la CA</h2>
+      <p>Pour intercepter le HTTPS, importez le certificat dans le magasin d'autorités du navigateur : <a href="#" id="caDer">DER</a> · <a href="#" id="caPem">PEM</a>. Depuis un navigateur déjà configuré sur le proxy : <span class="kbd">http://opensuite/</span>.</p>
+      <p class="muted">Firefox : Paramètres → Vie privée et sécurité → Certificats → Afficher les certificats → Autorités → Importer. La clé privée reste dans <span class="kbd" id="dataDir"></span> (droits 600).</p></div>
+    <div class="box"><h2>Options</h2>
+      <div class="form">
+        <label>Délai par requête (s)</label><input type="number" id="optTimeout" min="1" max="600" style="width:90px">
+        <label>Analyse passive</label><label><input type="checkbox" id="optPassive"> Analyser tout le trafic du périmètre (ou tout, sans périmètre)</label>
+        <label>Historique</label><label><input type="checkbox" id="optScopeOnly"> N'enregistrer que le trafic du périmètre</label>
+        <label>TLS pass-through</label><textarea id="optPass" style="height:60px" placeholder="une regex d'hôte par ligne, ex. .*\.googleapis\.com"></textarea>
+      </div></div>
+    <div class="box"><h2>Règles d'interception des requêtes</h2><div id="reqRules"></div></div>
+    <div class="box"><h2>Règles d'interception des réponses</h2><div id="respRules"></div></div>
+    <div class="box"><h2>Correspondance et remplacement</h2><div id="mrRules"></div></div>
+    <div class="box"><button class="primary" id="optSave">Appliquer les paramètres</button> <span class="muted">Les règles et le périmètre sont enregistrés avec le projet.</span></div>
+    <div class="box muted">OpenSuite-rs <span id="ver"></span> — portage Rust d'<a href="https://github.com/open-web-security/open-suite" target="_blank" rel="noopener">Open Suite</a>, sous licence GNU AGPL v3.</div>
+  </div>
+</section>
+</main>
+
+<div id="login"><div class="card"><h2 style="margin-top:0">Jeton d'API</h2><p class="muted">Ouvrez l'adresse affichée dans le terminal au démarrage (elle contient <span class="kbd">#token=…</span>), ou collez le jeton :</p><input id="tokenIn" style="width:100%"><p><button class="primary" id="tokenGo">Valider</button></p></div></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- basics
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+function el(tag, attrs={}, ...kids){
+  const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs||{})){
+    if (k==='class') e.className=v; else if (k==='text') e.textContent=v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v===true) e.setAttribute(k,''); else if (v!==false && v!=null) e.setAttribute(k,v);
+  }
+  for (const k of kids.flat()) if (k!=null) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+const td = new TextDecoder('utf-8'), te = new TextEncoder();
+const b64ToBytes = s => s ? Uint8Array.from(atob(s), c=>c.charCodeAt(0)) : new Uint8Array();
+function bytesToB64(b){ let s=''; for (let i=0;i<b.length;i+=0x8000) s+=String.fromCharCode.apply(null, b.subarray(i,i+0x8000)); return btoa(s); }
+const txt = b => td.decode(b);
+function toast(msg, err){ const t=el('div',{class:'toast'+(err?' err':''),text:msg}); document.body.append(t); setTimeout(()=>t.remove(), err?6000:2800); }
+function fmtSize(n){ return n<1024? n+' o' : n<1048576? (n/1024).toFixed(1)+' Ko' : (n/1048576).toFixed(1)+' Mo'; }
+const SEV_FR = {High:'Élevée',Medium:'Moyenne',Low:'Faible',Information:'Info'};
+const SEV_ORDER = {High:3,Medium:2,Low:1,Information:0};
+const TOOL_FR = {proxy:'Proxy',repeater:'Répéteur',scanner:'Scanner',crawler:'Exploration'};
+
+let TOKEN = '';
+{ const m = location.hash.match(/token=([^&]+)/); if (m){ TOKEN=decodeURIComponent(m[1]); sessionStorage.setItem('ostoken',TOKEN); history.replaceState(null,'',location.pathname); } else TOKEN = sessionStorage.getItem('ostoken')||''; }
+
+async function api(method, path, body){
+  const r = await fetch('/api'+path, {method, headers:{'X-Suite-Token':TOKEN, ...(body!==undefined?{'Content-Type':'application/json'}:{})}, body: body!==undefined?JSON.stringify(body):undefined});
+  if (r.status===401){ showLogin(); throw new Error('jeton invalide'); }
+  const ct = r.headers.get('content-type')||'';
+  const data = ct.includes('json') ? await r.json() : await r.text();
+  if (!r.ok) throw new Error((data&&data.error)||r.statusText);
+  return data;
+}
+const withToken = p => '/api'+p+(p.includes('?')?'&':'?')+'token='+encodeURIComponent(TOKEN);
+function showLogin(){ $('#login').style.display='flex'; }
+$('#tokenGo').onclick = ()=>{ TOKEN=$('#tokenIn').value.trim(); sessionStorage.setItem('ostoken',TOKEN); $('#login').style.display='none'; boot(); };
+
+// ---------------------------------------------------------------- navigation
+function show(page){
+  $$('#nav button').forEach(b=>b.classList.toggle('active', b.dataset.page===page));
+  $$('section.page').forEach(s=>s.classList.toggle('active', s.id==='page-'+page));
+  if (page==='target') renderTree();
+  if (page==='comparer') loadComparer();
+}
+$$('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.page));
+
+// vertical resizers: drag to change the previous sibling's height
+document.addEventListener('mousedown', e=>{
+  if (!e.target.classList.contains('resizer')) return;
+  const prev = e.target.previousElementSibling, parent = e.target.parentElement;
+  const start = e.clientY, h0 = prev.getBoundingClientRect().height, total = parent.getBoundingClientRect().height;
+  const move = ev=>{ const h=Math.max(60, Math.min(total-80, h0+ev.clientY-start)); prev.style.flex='0 0 '+h+'px'; };
+  const up = ()=>{ document.removeEventListener('mousemove',move); document.removeEventListener('mouseup',up); };
+  document.addEventListener('mousemove',move); document.addEventListener('mouseup',up); e.preventDefault();
+});
+
+// context menu
+let menuEl=null;
+function menu(x,y,items){
+  closeMenu(); menuEl = el('div',{class:'menu'});
+  for (const it of items){ if (it==='-'){ menuEl.append(el('hr')); continue; } menuEl.append(el('div',{text:it[0],onclick:()=>{closeMenu(); it[1]();}})); }
+  document.body.append(menuEl);
+  const r = menuEl.getBoundingClientRect();
+  menuEl.style.left = Math.min(x, innerWidth-r.width-4)+'px'; menuEl.style.top = Math.min(y, innerHeight-r.height-4)+'px';
+}
+function closeMenu(){ if (menuEl){ menuEl.remove(); menuEl=null; } }
+document.addEventListener('click', closeMenu); document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeMenu(); });
+
+// ---------------------------------------------------------------- message viewer
+function splitMsg(bytes){
+  let i = -1, sep=4;
+  for (let k=0;k<bytes.length-3;k++){ if (bytes[k]===13&&bytes[k+1]===10&&bytes[k+2]===13&&bytes[k+3]===10){ i=k; break; } }
+  if (i<0){ for (let k=0;k<bytes.length-1;k++){ if (bytes[k]===10&&bytes[k+1]===10){ i=k; sep=2; break; } } }
+  if (i<0) return {head: txt(bytes), body: new Uint8Array()};
+  return {head: txt(bytes.subarray(0,i)), body: bytes.subarray(i+sep)};
+}
+function headersOf(head){ return head.split(/\r?\n/).slice(1).map(l=>{const i=l.indexOf(':'); return i<0?null:[l.slice(0,i).trim(), l.slice(i+1).trim()];}).filter(Boolean); }
+function pretty(body, ctype){
+  const s = txt(body);
+  if (/json/.test(ctype) || /^\s*[\[{]/.test(s)){ try { return JSON.stringify(JSON.parse(s), null, 2); } catch(e){} }
+  if (/html|xml/.test(ctype) && s.length < 2e6){
+    let out='', depth=0;
+    for (const tok of s.replace(/>\s+</g,'><').split(/(?=<)|(?<=>)/)){
+      if (!tok.trim()) continue;
+      if (/^<\//.test(tok)) depth=Math.max(0,depth-1);
+      out += '  '.repeat(depth)+tok.trim()+'\n';
+      if (/^<[a-zA-Z][^>]*[^/]>$/.test(tok) && !/^<(br|hr|img|input|meta|link|area|base|col|embed|param|source|track|wbr)\b/i.test(tok)) depth++;
+    }
+    return out;
+  }
+  return s;
+}
+function hexdump(b){
+  const lines=[]; const n=Math.min(b.length, 256*1024);
+  for (let i=0;i<n;i+=16){ const row=b.subarray(i,i+16); let h='', a='';
+    for (let j=0;j<16;j++){ h += j<row.length? row[j].toString(16).padStart(2,'0')+' ':'   '; a += j<row.length? (row[j]>=32&&row[j]<127?String.fromCharCode(row[j]):'.') : ''; }
+    lines.push(i.toString(16).padStart(8,'0')+'  '+h+' '+a); }
+  if (b.length>n) lines.push('… ('+fmtSize(b.length)+' au total)');
+  return lines.join('\n');
+}
+/** A request or response viewer with Brut / Joli / En-têtes / Hex / Rendu tabs. */
+function Viewer(title, {editable=false, response=false}={}){
+  const self = {bytes:new Uint8Array(), decoded:null};
+  const tabs = editable ? ['Brut','En-têtes','Hex'] : (response ? ['Brut','Joli','En-têtes','Hex','Rendu'] : ['Brut','Joli','En-têtes','Hex']);
+  const body = el('div',{class:'vbody'});
+  const info = el('span',{class:'info'});
+  const vt = el('div',{class:'vtabs'}, el('b',{style:'padding:0 8px 4px 2px;color:var(--muted);font-size:11px;text-transform:uppercase'},title));
+  let mode='Brut', ta=null;
+  for (const t of tabs){ const b=el('button',{text:t,onclick:()=>{ if (ta && editable) self.bytes = te.encode(ta.value); mode=t; render(); }}); vt.append(b); }
+  vt.append(info);
+  self.root = el('div',{class:'pane viewer'}, vt, body);
+  function render(){
+    $$('button',vt).forEach(b=>b.classList.toggle('active', b.textContent===mode));
+    body.replaceChildren(); ta=null;
+    const b = self.bytes;
+    if (!b || !b.length){ body.append(el('div',{class:'empty',text:'—'})); if(!editable) return; }
+    const {head, body:bb} = splitMsg(b);
+    const ctype = (headersOf(head).find(h=>/^content-type$/i.test(h[0]))||[])[1]||'';
+    if (mode==='Brut'){
+      if (editable){ ta = el('textarea',{spellcheck:'false'}); ta.value = txt(b); body.append(ta); }
+      else body.append(el('pre',{text: txt(b.length>3e6? b.subarray(0,3e6):b)+(b.length>3e6?'\n… tronqué':'')}));
+    } else if (mode==='Joli'){
+      const dec = self.decoded || bb;
+      body.append(el('pre',{text: head+'\n\n'+pretty(dec, ctype)}));
+    } else if (mode==='En-têtes'){
+      const t = el('table',{class:'grid'}, el('thead',{}, el('tr',{}, el('th',{text:'Nom'}), el('th',{text:'Valeur'}))));
+      const tb = el('tbody'); t.append(tb);
+      tb.append(el('tr',{}, el('td',{text:'(première ligne)'}), el('td',{text:head.split(/\r?\n/)[0]})));
+      for (const [k,v] of headersOf(head)) tb.append(el('tr',{}, el('td',{text:k}), el('td',{text:v,title:v})));
+      body.append(el('div',{class:'hdrs'}, t));
+    } else if (mode==='Hex'){
+      body.append(el('pre',{text: hexdump(b)}));
+    } else if (mode==='Rendu'){
+      const dec = self.decoded || bb;
+      if (/html|svg|xml|text/.test(ctype)){
+        const f = el('iframe',{sandbox:'', referrerpolicy:'no-referrer'}); f.srcdoc = txt(dec); body.append(f);
+      } else if (/^image\//.test(ctype)){
+        const blob = new Blob([dec],{type:ctype}); body.append(el('div',{style:'overflow:auto;padding:10px'}, el('img',{src:URL.createObjectURL(blob)})));
+      } else body.append(el('div',{class:'empty',text:'Aucun rendu pour ce type ('+(ctype||'inconnu')+').'}));
+    }
+    info.textContent = b.length ? fmtSize(b.length) : '';
+  }
+  self.set = (bytes, decoded=null)=>{ self.bytes = bytes||new Uint8Array(); self.decoded = decoded; render(); };
+  self.get = ()=> (ta ? te.encode(ta.value) : self.bytes);
+  self.setInfo = s=>{ info.textContent = s; };
+  render();
+  return self;
+}
+
+// ---------------------------------------------------------------- data
+const S = { rows:[], byId:new Map(), issues:[], config:null, state:null, scans:[], repTabs:[], repActive:null, cmp:[] };
+
+async function loadAll(){
+  const [state, rows, issues, config, scans] = await Promise.all([api('GET','/state'), api('GET','/history'), api('GET','/issues'), api('GET','/config'), api('GET','/scans')]);
+  S.state=state; S.rows=rows; S.byId=new Map(rows.map(r=>[r.id,r])); S.issues=issues; S.config=config; S.scans=scans;
+  $('#proxyAddr').textContent = 'Proxy '+state.proxy; $('#proxyAddr2').textContent = state.proxy;
+  $('#projName').textContent = state.project ? state.project.split('/').pop() : '';
+  $('#projPath').value = state.project||''; $('#dataDir').textContent = state.data_dir; $('#ver').textContent = state.version;
+  renderConfig(); renderIntercept(); refreshTables(); renderIssues(); renderScans(); loadRepeater(); loadPending();
+}
+
+// live events
+let es=null;
+function connectEvents(){
+  if (es) es.close();
+  es = new EventSource(withToken('/events'));
+  es.onopen = ()=>{ $('#liveDot').classList.add('ok'); $('#liveTxt').textContent='connecté'; };
+  es.onerror = ()=>{ $('#liveDot').classList.remove('ok'); $('#liveTxt').textContent='reconnexion…'; };
+  let pendingRows=[], timer=null;
+  es.onmessage = ev=>{
+    const m = JSON.parse(ev.data);
+    switch (m.type){
+      case 'entry': pendingRows.push(m); if(!timer) timer=setTimeout(()=>{ for(const r of pendingRows){ delete r.type; S.rows.push(r); S.byId.set(r.id,r);} pendingRows=[]; timer=null; refreshTables(true); }, 250); break;
+      case 'issue': delete m.type; S.issues.push(m); scheduleIssues(); break;
+      case 'intercept': loadPending(); break;
+      case 'scan': { delete m.type; const i=S.scans.findIndex(s=>s.id===m.id); if(i<0) S.scans.unshift(m); else S.scans[i]=m; renderScans(); break; }
+      case 'config': api('GET','/config').then(c=>{ S.config=c; renderIntercept(); renderScopeList(); }); break;
+      case 'repeater': loadRepeater(); break;
+      case 'comparer': loadComparer(); break;
+      case 'reload': loadAll(); break;
+    }
+  };
+}
+let issueTimer=null; function scheduleIssues(){ if(!issueTimer) issueTimer=setTimeout(()=>{ issueTimer=null; S.issues.sort((a,b)=>SEV_ORDER[b.severity]-SEV_ORDER[a.severity]); renderIssues(); },400); }
+
+// ---------------------------------------------------------------- entry actions
+async function entryFull(id){ return api('GET','/history/'+id); }
+function curlFor(service, bytes){
+  const {head, body} = splitMsg(bytes);
+  const lines = head.split(/\r?\n/); const [method, target] = lines[0].split(' ');
+  const q = s => "'"+s.replace(/'/g,"'\\''")+"'";
+  const origin = service.secure ? 'https://'+service.host+(service.port!==443?':'+service.port:'') : 'http://'+service.host+(service.port!==80?':'+service.port:'');
+  let c = 'curl -i -s -k -X '+method+' '+q(target.startsWith('http')?target:origin+target);
+  for (const [k,v] of headersOf(head)) if (!/^(content-length|host)$/i.test(k)) c += ' \\\n  -H '+q(k+': '+v);
+  if (body.length) c += ' \\\n  --data-binary '+q(txt(body));
+  return c;
+}
+async function copy(s){ try { await navigator.clipboard.writeText(s); toast('Copié dans le presse-papiers'); } catch(e){ prompt('Copier :', s); } }
+function entryMenu(ev, id){
+  ev.preventDefault();
+  const r = S.byId.get(id);
+  const hl = c => async()=>{ await api('PATCH','/history/'+id,{highlight:c}); r.highlight=c; refreshTables(); };
+  menu(ev.clientX, ev.clientY, [
+    ['Envoyer au répéteur', async()=>{ await api('POST','/repeater/tabs',{from_entry:id}); await loadRepeater(true); show('repeater'); }],
+    ['Comparer la requête', async()=>{ await api('POST','/comparer/items',{from_entry:id,which:'request'}); toast('Ajouté au comparateur'); }],
+    ['Comparer la réponse', async()=>{ await api('POST','/comparer/items',{from_entry:id,which:'response'}); toast('Ajouté au comparateur'); }],
+    ['Lancer un audit actif', async()=>{ await api('POST','/scans/audit',{from_entry:id}); toast('Audit lancé (voir Tableau de bord)'); }],
+    '-',
+    ['Ajouter l\'hôte au périmètre', async()=>{ await api('POST','/scope/add',{url:r.origin+'/'}); toast('Ajouté au périmètre'); }],
+    ['Ajouter cette URL au périmètre', async()=>{ await api('POST','/scope/add',{url:r.origin+r.path.split('?')[0]}); toast('Ajouté au périmètre'); }],
+    ['Exclure cette URL du périmètre', async()=>{ await api('POST','/scope/add',{url:r.origin+r.path.split('?')[0],exclude:true}); toast('Exclu du périmètre'); }],
+    '-',
+    ['Copier l\'URL', ()=>copy(r.origin+r.path)],
+    ['Copier en commande curl', async()=>{ const e=await entryFull(id); copy(curlFor(e.service, b64ToBytes(e.request))); }],
+    ['Commentaire…', async()=>{ const c=prompt('Commentaire', r.comment||''); if(c!==null){ await api('PATCH','/history/'+id,{comment:c}); r.comment=c; refreshTables(); } }],
+    ['Surligner : rouge', hl('red')], ['Surligner : orange', hl('orange')], ['Surligner : vert', hl('green')], ['Surligner : bleu', hl('blue')], ['Retirer le surlignage', hl(null)],
+  ]);
+}
+
+// ---------------------------------------------------------------- history tables (proxy, logger, target)
+const COLS = [
+  ['id','#',r=>r.id], ['host','Hôte',r=>r.origin], ['method','Méthode',r=>r.method], ['path','URL',r=>r.path],
+  ['params','Params',r=>r.params?'✓':''], ['edited','Modifié',r=>r.edited?'✓':''], ['status','Statut',r=>r.error?'erreur':(r.status||'')],
+  ['length','Longueur',r=>r.length], ['mime','Type MIME',r=>r.mime], ['ext','Ext.',r=>r.ext], ['title','Titre',r=>r.title],
+  ['tool','Outil',r=>TOOL_FR[r.tool]||r.tool], ['comment','Commentaire',r=>r.comment], ['ip','IP',r=>r.ip||''],
+  ['elapsed_ms','ms',r=>r.elapsed_ms], ['time','Heure',r=>new Date(r.time).toLocaleTimeString()],
+];
+const STATIC = /^(png|jpe?g|gif|svg|ico|css|woff2?|ttf|eot|webp|map|mp4|mp3)$/;
+
+function HistoryTable({table, msgs, filters, defaultTools, cols}){
+  const t = {sort:'id', desc:true, sel:null, filter:{q:'', scope:false, hideStatic:true, tool:defaultTools, codes:''}};
+  const req = Viewer('Requête'), resp = Viewer('Réponse',{response:true});
+  msgs.append(req.root, resp.root);
+  const useCols = COLS.filter(c=>cols.includes(c[0]));
+  // filter bar
+  if (filters){
+    const q = el('input',{placeholder:'Filtrer (texte ou /regex/)…',style:'width:260px',oninput:e=>{t.filter.q=e.target.value; t.render();}});
+    const sc = el('input',{type:'checkbox',onchange:e=>{t.filter.scope=e.target.checked; t.render();}});
+    const hs = el('input',{type:'checkbox',checked:true,onchange:e=>{t.filter.hideStatic=e.target.checked; t.render();}});
+    const codes = el('select',{onchange:e=>{t.filter.codes=e.target.value; t.render();}}, ...[['','Tous statuts'],['2','2xx'],['3','3xx'],['4','4xx'],['5','5xx'],['e','Erreurs']].map(([v,l])=>el('option',{value:v,text:l})));
+    filters.append(q, el('label',{},sc,' Périmètre'), el('label',{},hs,' Masquer les fichiers statiques'), codes);
+    if (defaultTools.length>1){
+      const tools = el('select',{onchange:e=>{t.filter.tool = e.target.value? [e.target.value] : defaultTools; t.render();}}, el('option',{value:'',text:'Tous les outils'}), ...defaultTools.map(x=>el('option',{value:x,text:TOOL_FR[x]})));
+      filters.append(tools);
+    }
+    filters.append(el('span',{class:'grow'}), t.count=el('span',{class:'muted'}), el('button',{class:'danger',text:'Vider',onclick:async()=>{ if(confirm('Effacer tout l\'historique ?')){ await api('DELETE','/history'); } }}));
+  }
+  const thead = table.tHead, tbody = table.tBodies[0];
+  thead.replaceChildren(el('tr',{}, ...useCols.map(([k,l])=>el('th',{text:l,onclick:()=>{ if(t.sort===k) t.desc=!t.desc; else {t.sort=k; t.desc=k==='id';} t.render(); }}))));
+  let re=null, reSrc=null;
+  t.match = r=>{
+    const f=t.filter;
+    if (!f.tool.includes(r.tool)) return false;
+    if (f.scope && !r.in_scope) return false;
+    if (f.hideStatic && STATIC.test(r.ext)) return false;
+    if (f.codes==='e' && !r.error) return false;
+    if (f.codes && f.codes!=='e' && String(r.status)[0]!==f.codes) return false;
+    if (t.prefix && !(r.origin+r.path).startsWith(t.prefix)) return false;
+    if (f.q){
+      const hay = r.origin+r.path+' '+r.method+' '+r.title+' '+r.comment+' '+r.status+' '+r.mime;
+      if (f.q.length>2 && f.q.startsWith('/') && f.q.endsWith('/')){ if (reSrc!==f.q){ reSrc=f.q; try{ re=new RegExp(f.q.slice(1,-1),'i'); }catch(e){ re=null; } } if (re && !re.test(hay)) return false; }
+      else if (!hay.toLowerCase().includes(f.q.toLowerCase())) return false;
+    }
+    return true;
+  };
+  t.render = (append)=>{
+    let rows = S.rows.filter(t.match);
+    const key=t.sort, col=useCols.find(c=>c[0]===key)||COLS[0];
+    rows.sort((a,b)=>{ const x=a[key], y=b[key]; const c = (typeof x==='number'&&typeof y==='number')? x-y : String(col[2](a)).localeCompare(String(col[2](b))); return t.desc?-c:c; });
+    const total = rows.length; const LIMIT=3000; if (rows.length>LIMIT) rows = rows.slice(0,LIMIT);
+    if (t.count) t.count.textContent = total+' requête(s)'+(total>LIMIT?' — '+LIMIT+' affichées':'');
+    const frag = document.createDocumentFragment();
+    for (const r of rows){
+      const tr = el('tr',{class:(r.highlight?'hl-'+r.highlight:'')+(r.in_scope||!S.config||!S.config.scope.include.length?'':' oos')+(t.sel===r.id?' sel':'')});
+      for (const c of useCols){ const v=c[2](r); tr.append(el('td',{text:v,title:c[0]==='path'?v:null})); }
+      tr.onclick = ()=>t.select(r.id, tr);
+      tr.oncontextmenu = e=>entryMenu(e, r.id);
+      frag.append(tr);
+    }
+    tbody.replaceChildren(frag);
+  };
+  t.select = async (id, tr)=>{
+    t.sel = id; $$('tr.sel',tbody).forEach(x=>x.classList.remove('sel')); if (tr) tr.classList.add('sel');
+    const e = await entryFull(id);
+    req.set(b64ToBytes(e.request));
+    resp.set(e.response? b64ToBytes(e.response):null, e.response_body_decoded? b64ToBytes(e.response_body_decoded):null);
+    if (e.summary.error) resp.setInfo('Erreur : '+e.summary.error);
+    if (t.onselect) t.onselect(e);
+  };
+  return t;
+}
+
+let histT, logT, targetT;
+function refreshTables(){ histT.render(); logT.render(); if ($('#page-target').classList.contains('active')) { renderTree(); targetT.render(); } }
+
+// ---------------------------------------------------------------- intercept
+async function loadPending(){
+  const p = await api('GET','/intercept');
+  S.pending = p;
+  const b = $('#pendingBadge'); b.hidden = !p.length; b.textContent = p.length;
+  const cur = p[0];
+  if (!cur){ S.curPending=null; interceptV.set(null); interceptV.setInfo(S.config&&S.config.intercept_requests? 'En attente d\'une requête…' : 'Activez l\'interception pour retenir les requêtes avant leur envoi.'); $('#pendInfo').textContent=''; ['#fwdBtn','#dropBtn','#pendRep'].forEach(s=>$(s).disabled=true); return; }
+  if (S.curPending && S.curPending.id===cur.id) { $('#pendInfo').textContent = (p.length>1? (p.length-1)+' en file d\'attente':''); return; }
+  S.curPending = cur;
+  interceptV.set(b64ToBytes(cur.raw));
+  interceptV.setInfo((cur.kind==='request'?'Requête vers ':'Réponse de ')+cur.origin+(cur.kind==='response'?' — '+cur.request_line:''));
+  $('#pendInfo').textContent = (p.length>1? (p.length-1)+' en file d\'attente':'');
+  ['#fwdBtn','#dropBtn','#pendRep'].forEach(s=>$(s).disabled=false);
+  $('#fwdResp').disabled = cur.kind!=='request';
+}
+let interceptV;
+async function decide(action){
+  const c = S.curPending; if (!c) return;
+  const raw = bytesToB64(interceptV.get());
+  S.curPending = null;
+  await api('POST','/intercept/'+c.id,{action, raw, intercept_response: $('#fwdResp').checked}).catch(e=>toast(e.message,true));
+  $('#fwdResp').checked=false;
+  loadPending();
+}
+function renderIntercept(){
+  if (!S.config) return;
+  const on = S.config.intercept_requests;
+  const b = $('#interceptBtn'); b.textContent = on ? 'Interception activée' : 'Interception désactivée'; b.classList.toggle('on', on);
+  $('#interceptResp').checked = S.config.intercept_responses;
+}
+
+// ---------------------------------------------------------------- issues / dashboard
+function advisory(target, i){
+  target.replaceChildren(
+    el('h2',{text:i.name}),
+    el('p',{}, el('span',{class:'sev sev-'+i.severity,text:SEV_FR[i.severity]}), '  Confiance : '+i.confidence+'  ', i.cwe? el('a',{href:'https://cwe.mitre.org/data/definitions/'+i.cwe+'.html',target:'_blank',rel:'noopener',text:'CWE-'+i.cwe}):''),
+    el('p',{}, el('b',{text:'URL : '}), i.origin+i.path),
+    i.parameter? el('p',{}, el('b',{text:'Paramètre : '}), i.parameter) : '',
+    el('p',{text:i.detail}),
+    i.evidence? el('div',{}, el('b',{text:'Preuve'}), el('pre',{text:i.evidence})) : '',
+    el('p',{}, el('b',{text:'Contexte : '}), i.background),
+    el('p',{}, el('b',{text:'Correction : '}), i.remediation),
+    el('p',{}, i.entry? el('button',{text:'Voir la requête',onclick:()=>{ show('logger'); logT.filter.tool=['proxy','repeater','scanner','crawler']; logT.render(); logT.select(i.entry); }}):'', ' ',
+      i.entry? el('button',{text:'Envoyer au répéteur',onclick:async()=>{ await api('POST','/repeater/tabs',{from_entry:i.entry}); await loadRepeater(true); show('repeater'); }}):'', ' ',
+      el('button',{class:'danger',text:'Supprimer (faux positif)',onclick:async()=>{ await api('DELETE','/issues/'+i.id); S.issues=S.issues.filter(x=>x.id!==i.id); renderIssues(); target.replaceChildren(); }}))
+  );
+}
+function issueRows(tbody, list, adv, compact){
+  const frag=document.createDocumentFragment();
+  for (const i of list){
+    const tr = el('tr',{}, el('td',{}, el('span',{class:'sev sev-'+i.severity,text:SEV_FR[i.severity]})), el('td',{text:i.name}),
+      compact? null : el('td',{text:i.origin+i.path,title:i.origin+i.path}), compact? null : el('td',{text:i.parameter||''}), compact? null : el('td',{text:i.confidence}));
+    tr.onclick = ()=>{ $$('tr.sel',tbody).forEach(x=>x.classList.remove('sel')); tr.classList.add('sel'); advisory(adv, i); };
+    frag.append(tr);
+  }
+  tbody.replaceChildren(frag);
+}
+function renderIssues(){
+  const cnt = {High:0,Medium:0,Low:0,Information:0}; for (const i of S.issues) cnt[i.severity]++;
+  $('#sevCards').replaceChildren(
+    ...['High','Medium','Low','Information'].map(s=>el('div',{class:'card'}, el('div',{class:'n',style:'color:var(--'+({High:'hi',Medium:'me',Low:'lo',Information:'inf'})[s]+')',text:cnt[s]}), el('div',{class:'l',text:'Sévérité '+SEV_FR[s].toLowerCase()}))),
+    el('div',{class:'card'}, el('div',{class:'n',text:S.rows.length}), el('div',{class:'l',text:'Requêtes enregistrées'})));
+  issueRows($('#dashIssues tbody'), S.issues, $('#dashAdvisory'));
+  if ($('#page-target').classList.contains('active')) renderTargetIssues();
+}
+function renderScans(){
+  const tb = $('#scanTable tbody'); tb.replaceChildren();
+  const STATE={crawling:'Exploration',auditing:'Audit',finished:'Terminé',cancelled:'Annulé',failed:'Échec'};
+  for (const s of S.scans){
+    const pct = s.state==='finished'?100 : s.state==='crawling'? 0 : (s.to_audit? Math.round(100*s.audited/s.to_audit):0);
+    tb.append(el('tr',{}, el('td',{text:s.id}), el('td',{text:s.target,title:s.target}), el('td',{text:(STATE[s.state]||s.state)+(s.message?' — '+s.message:''),title:s.message}),
+      el('td',{}, s.state==='crawling'? el('span',{class:'muted',text:s.crawled+' page(s)'}) : el('div',{class:'progress'}, el('div',{style:'width:'+pct+'%'}))),
+      el('td',{text:s.requests}),
+      el('td',{}, (s.state==='crawling'||s.state==='auditing')? el('button',{text:'Arrêter',onclick:()=>api('POST','/scans/'+s.id+'/cancel')}) : '')));
+  }
+}
+$('#scanGo').onclick = async()=>{
+  const url = $('#scanUrl').value.trim(); if (!url) return toast('Indiquez une URL', true);
+  try {
+    await api('POST','/scans',{url, tier:$('#scanTier').value, crawl:$('#scanCrawl').checked, audit:$('#scanAudit').checked, cookies:$('#scanCookies').checked, headers:$('#scanHeaders').value.split('\n').map(s=>s.trim()).filter(Boolean)});
+    toast('Scan lancé');
+  } catch(e){ toast(e.message,true); }
+};
+$('#reportOpen').onclick = ()=>window.open(withToken('/report.html'),'_blank','noopener');
+$('#reportDl').onclick = ()=>{ location.href = withToken('/report.html?download=1'); };
+
+// ---------------------------------------------------------------- target: site map + scope
+let treeSel = null; const treeOpen = new Set();
+function renderTree(){
+  const root = {};
+  const scopeOnly = $('#treeScope').checked;
+  for (const r of S.rows){
+    if (scopeOnly && !r.in_scope) continue;
+    const segs = r.path.split('?')[0].split('/').filter(Boolean);
+    let n = root[r.origin] = root[r.origin] || {kids:{}, count:0, oos: !r.in_scope};
+    n.count++; if (r.in_scope) n.oos=false;
+    let prefix = r.origin;
+    for (const s of segs){ prefix += '/'+s; n = n.kids[s] = n.kids[s] || {kids:{}, count:0, prefix}; n.count++; }
+  }
+  const box = $('#tree'); box.replaceChildren();
+  const walk = (name, n, depth, prefix)=>{
+    const kids = Object.keys(n.kids).sort();
+    const open = treeOpen.has(prefix);
+    const lock = depth===0 ? (prefix.startsWith('https')?'🔒 ':'🔓 ') : '';
+    const d = el('div',{class:'node'+(treeSel===prefix?' sel':'')+(n.oos?' oos':''),style:'padding-left:'+(6+depth*14)+'px'},
+      el('span',{class:'tw',text: kids.length? (open?'▾':'▸') : ''}), lock+name, el('span',{class:'muted',text:'  '+n.count}));
+    d.onclick = e=>{ if (e.target.classList.contains('tw')){ open? treeOpen.delete(prefix):treeOpen.add(prefix); renderTree(); return; } treeSel=prefix; treeOpen.add(prefix); targetT.prefix=prefix; targetT.render(); renderTree(); renderTargetIssues(); };
+    d.oncontextmenu = e=>{ e.preventDefault(); menu(e.clientX,e.clientY,[
+      ['Ajouter au périmètre', ()=>api('POST','/scope/add',{url:prefix+(depth===0?'/':'')})],
+      ['Exclure du périmètre', ()=>api('POST','/scope/add',{url:prefix,exclude:true})],
+      ['Scanner (exploration + audit)', async()=>{ await api('POST','/scans',{url:prefix+(depth===0?'/':''),tier:'Balanced',crawl:true,audit:true}); toast('Scan lancé'); }],
+      ['Copier l\'URL', ()=>copy(prefix)]]); };
+    box.append(d);
+    if (open) for (const k of kids) walk(k, n.kids[k], depth+1, n.kids[k].prefix);
+  };
+  for (const o of Object.keys(root).sort()) walk(o, root[o], 0, o);
+  if (!box.children.length) box.append(el('div',{class:'empty',text:'Aucun trafic. Configurez votre navigateur sur le proxy.'}));
+}
+$('#treeScope').onchange = renderTree;
+function renderTargetIssues(){
+  const list = S.issues.filter(i=> !treeSel || (i.origin+i.path).startsWith(treeSel));
+  issueRows($('#targetIssues tbody'), list, $('#targetAdvisory'), true);
+}
+function renderScopeList(){
+  const box = $('#scopeList'); box.replaceChildren();
+  if (!S.config) return;
+  const sc = S.config.scope;
+  const row = (r, kind, idx)=> el('div',{class:'node',style:'display:flex;gap:6px;align-items:center;padding:2px 8px'},
+    el('input',{type:'checkbox',checked:r.enabled,onchange:async e=>{ r.enabled=e.target.checked; await api('PUT','/config',S.config); }}),
+    el('span',{class:'sev',style:'background:'+(kind==='include'?'var(--ok)':'var(--bad)'),text:kind==='include'?'inclus':'exclu'}),
+    el('span',{class:'grow',text: r.prefix || [r.protocol,r.host,r.port,r.file].filter(Boolean).join(' '), title:r.subdomains?'avec sous-domaines':''}),
+    r.subdomains? el('span',{class:'muted',text:'+sous-dom.'}):'',
+    el('button',{text:'✕',onclick:async()=>{ sc[kind].splice(idx,1); await api('PUT','/config',S.config); renderScopeList(); refreshTables(); }}));
+  sc.include.forEach((r,i)=>box.append(row(r,'include',i))); sc.exclude.forEach((r,i)=>box.append(row(r,'exclude',i)));
+  if (!sc.include.length) box.append(el('div',{class:'empty',text:'Aucun périmètre : tout le trafic est analysé passivement.'}));
+}
+async function addScope(exclude){
+  const url = $('#scopeInput').value.trim(); if (!url) return;
+  try { await api('POST','/scope/add',{url, exclude, subdomains:$('#scopeSub').checked}); $('#scopeInput').value=''; S.config=await api('GET','/config'); renderScopeList(); loadAll(); } catch(e){ toast(e.message,true); }
+}
+$('#scopeInc').onclick=()=>addScope(false); $('#scopeExc').onclick=()=>addScope(true);
+
+// ---------------------------------------------------------------- repeater
+let repReq, repResp; const repHist = new Map(); // tab id -> {list:[], pos}
+async function loadRepeater(selectLast){
+  S.repTabs = await api('GET','/repeater/tabs');
+  if (selectLast && S.repTabs.length) S.repActive = S.repTabs[S.repTabs.length-1].id;
+  if (!S.repTabs.find(t=>t.id===S.repActive)) S.repActive = S.repTabs.length? S.repTabs[0].id : null;
+  renderRepTabs(); showRepTab();
+}
+function renderRepTabs(){
+  const box = $('#repTabs'); box.replaceChildren();
+  for (const t of S.repTabs){
+    const d = el('div',{class:'t'+(t.id===S.repActive?' active':'')}, el('span',{text:t.name}), el('span',{class:'x',text:'✕',onclick:async e=>{ e.stopPropagation(); await api('DELETE','/repeater/tabs/'+t.id); loadRepeater(); }}));
+    d.onclick = ()=>{ saveRepTab(); S.repActive=t.id; renderRepTabs(); showRepTab(); };
+    d.ondblclick = async()=>{ const n=prompt('Nom de l\'onglet', t.name); if(n){ await api('PUT','/repeater/tabs/'+t.id,{name:n}); t.name=n; renderRepTabs(); } };
+    box.append(d);
+  }
+  box.append(el('div',{class:'t',text:'+',title:'Nouvel onglet',onclick:async()=>{ const u=prompt('URL', 'https://example.com/'); if(u){ try{ await api('POST','/repeater/tabs',{url:u}); loadRepeater(true);}catch(e){toast(e.message,true);} } }}));
+}
+function curRep(){ return S.repTabs.find(t=>t.id===S.repActive); }
+function showRepTab(){
+  const t = curRep();
+  if (!t){ repReq.set(null); repResp.set(null); $('#repHost').value=''; $('#repPort').value=''; $('#repInfo').textContent='Envoyez une requête ici depuis l\'historique (clic droit) ou créez un onglet avec +.'; return; }
+  $('#repHost').value=t.service.host; $('#repPort').value=t.service.port; $('#repTls').checked=t.service.secure;
+  repReq.set(b64ToBytes(t.request)); repResp.set(t.response? b64ToBytes(t.response):null);
+  $('#repInfo').textContent = t.response? t.elapsed_ms+' ms' : '';
+}
+function repService(){ return {host:$('#repHost').value.trim(), port:parseInt($('#repPort').value,10)||($('#repTls').checked?443:80), secure:$('#repTls').checked}; }
+function saveRepTab(){ const t=curRep(); if(!t) return; t.request = bytesToB64(repReq.get()); t.service = repService(); api('PUT','/repeater/tabs/'+t.id,{request:t.request, service:t.service}).catch(()=>{}); }
+$('#repTls').onchange = ()=>{ const p=$('#repPort'); if ($('#repTls').checked && p.value==='80') p.value='443'; if (!$('#repTls').checked && p.value==='443') p.value='80'; };
+$('#repSend').onclick = async()=>{
+  const t = curRep(); if (!t) return;
+  const bytes = repReq.get(); const service = repService();
+  $('#repSend').disabled=true; $('#repInfo').textContent='Envoi…';
+  try {
+    const r = await api('POST','/repeater/send',{tab:t.id, service, request:bytesToB64(bytes), fix_length:$('#repFix').checked});
+    const h = repHist.get(t.id) || {list:[], pos:-1}; h.list = h.list.slice(0,h.pos+1); h.list.push({req:bytes, resp:r.response}); h.pos=h.list.length-1; repHist.set(t.id,h);
+    t.response = r.response; t.request = bytesToB64(bytes); t.service=service;
+    repResp.set(r.response? b64ToBytes(r.response):null, r.response_body_decoded? b64ToBytes(r.response_body_decoded):null);
+    $('#repInfo').textContent = r.error ? 'Erreur : '+r.error : (r.elapsed_ms+' ms · '+fmtSize(b64ToBytes(r.response).length));
+  } catch(e){ $('#repInfo').textContent = e.message; }
+  $('#repSend').disabled=false;
+};
+function repNav(d){ const t=curRep(); const h=t&&repHist.get(t.id); if(!h) return; const p=h.pos+d; if(p<0||p>=h.list.length) return; h.pos=p; repReq.set(h.list[p].req); repResp.set(h.list[p].resp?b64ToBytes(h.list[p].resp):null); }
+$('#repBack').onclick=()=>repNav(-1); $('#repFwd').onclick=()=>repNav(1);
+$('#repScan').onclick = async()=>{ const t=curRep(); if(!t) return; await api('POST','/scans/audit',{service:repService(), request:bytesToB64(repReq.get())}); toast('Audit lancé (voir Tableau de bord)'); };
+$('#repCurl').onclick = ()=>{ if (curRep()) copy(curlFor(repService(), repReq.get())); };
+document.addEventListener('keydown', e=>{ if ((e.ctrlKey||e.metaKey) && e.key==='Enter' && $('#page-repeater').classList.contains('active')){ e.preventDefault(); $('#repSend').click(); } });
+
+// ---------------------------------------------------------------- decoder
+let DEC = {encodings:[], hashes:[]};
+function decoderPanel(initial){
+  const ta = el('textarea',{spellcheck:'false',placeholder:'Collez un texte à décoder ou encoder…'}); ta.value = initial||'';
+  const asHex = el('input',{type:'checkbox'});
+  const sel = el('select',{}, el('option',{value:'',text:'— Opération —'}),
+    el('optgroup',{label:'Décoder'}, ...DEC.encodings.map(k=>el('option',{value:'decode:'+k,text:'Décoder '+k}))),
+    el('optgroup',{label:'Encoder'}, ...DEC.encodings.map(k=>el('option',{value:'encode:'+k,text:'Encoder '+k}))),
+    el('optgroup',{label:'Hacher'}, ...DEC.hashes.map(k=>el('option',{value:'hash:'+k,text:k.toUpperCase()}))));
+  const smart = el('button',{text:'Décodage intelligent'});
+  const info = el('div',{class:'muted',style:'font-size:11px'});
+  const panel = el('div',{class:'decoder-panel'}, ta, el('div',{class:'ops'}, sel, smart, el('label',{},asHex,' Afficher en hexa'), info));
+  let bytes = te.encode(ta.value);
+  const view = ()=>{ ta.value = asHex.checked ? Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join(' ') : txt(bytes); info.textContent = bytes.length+' octet(s)'; };
+  ta.oninput = ()=>{ if (asHex.checked){ const h=ta.value.replace(/[^0-9a-f]/gi,''); bytes = new Uint8Array((h.match(/../g)||[]).map(x=>parseInt(x,16))); } else bytes = te.encode(ta.value); info.textContent = bytes.length+' octet(s)'; cascade(); };
+  asHex.onchange = view;
+  const next = ()=>{ let n = panel.nextElementSibling; if (!n){ n = decoderPanel(''); $('#decStack').append(n); } return n; };
+  async function run(op, kind){
+    try {
+      const r = await api('POST','/decoder',{op, kind, data:bytesToB64(bytes)});
+      const n = next(); n.setBytes(b64ToBytes(r.data)); info.textContent = bytes.length+' octet(s)'+(r.steps? ' · '+(r.steps.length? r.steps.join(' → ') : 'rien à décoder'):'');
+    } catch(e){ info.textContent = 'Erreur : '+e.message; }
+  }
+  const cascade = ()=>{ if (sel.value){ const [op,kind]=sel.value.split(/:(.*)/); run(op,kind); } };
+  sel.onchange = cascade;
+  smart.onclick = ()=>{ sel.value=''; run('smart',''); };
+  panel.setBytes = b=>{ bytes=b; view(); if (sel.value) cascade(); };
+  view();
+  return panel;
+}
+async function initDecoder(){ DEC = await api('POST','/decoder',{op:'list',data:''}); $('#decStack').replaceChildren(decoderPanel('')); }
+
+// ---------------------------------------------------------------- comparer
+async function loadComparer(){
+  S.cmp = await api('GET','/comparer/items');
+  for (const s of [$('#cmpA'),$('#cmpB')]){ const v=s.value; s.replaceChildren(...S.cmp.map(c=>el('option',{value:c.id,text:'#'+c.id+' '+c.label+' ('+fmtSize(c.length)+')'}))); if (v) s.value=v; }
+  if (S.cmp.length>=2 && $('#cmpA').value===$('#cmpB').value){ $('#cmpA').value=S.cmp[S.cmp.length-2].id; $('#cmpB').value=S.cmp[S.cmp.length-1].id; }
+  $('#cmpInfo').textContent = S.cmp.length<2 ? 'Ajoutez deux éléments (clic droit dans l\'historique → Comparer).' : '';
+}
+async function compare(words){
+  const a=+$('#cmpA').value, b=+$('#cmpB').value; if (!a||!b) return;
+  const r = await api('POST','/comparer/compare',{a,b,words});
+  $('#cmpInfo').textContent = r.differences+' différence(s)';
+  const L=$('#cmpLeft'), R=$('#cmpRight'); L.replaceChildren(); R.replaceChildren();
+  for (const k of r.blocks){
+    if (k.kind==='same'){ L.append(k.left); R.append(k.right); continue; }
+    L.append(k.left ? el('span',{class:'d-'+(k.kind==='added'?'ph':k.kind),text:k.left}) : '');
+    R.append(k.right ? el('span',{class:'d-'+(k.kind==='deleted'?'ph':k.kind),text:k.right}) : '');
+  }
+}
+$('#cmpWords').onclick=()=>compare(true); $('#cmpBytes').onclick=()=>compare(false);
+$('#cmpPaste').onclick = async()=>{ const t=prompt('Texte à ajouter'); if (t!=null){ await api('POST','/comparer/items',{label:'collé', data:bytesToB64(te.encode(t))}); loadComparer(); } };
+$('#cmpClear').onclick = async()=>{ await api('DELETE','/comparer/items'); loadComparer(); $('#cmpLeft').replaceChildren(); $('#cmpRight').replaceChildren(); };
+let cmpSync=false; for (const [a,b] of [['#cmpLeft','#cmpRight'],['#cmpRight','#cmpLeft']]) $(a).addEventListener('scroll',()=>{ if(cmpSync) return; cmpSync=true; $(b).scrollTop=$(a).scrollTop; requestAnimationFrame(()=>cmpSync=false); });
+
+// ---------------------------------------------------------------- settings
+const REQ_ITEMS = ['domain name','ip address','protocol','HTTP method','URL','file extension','cookie','any header','body','param name','param value'];
+const RESP_ITEMS = REQ_ITEMS.concat(['request','response code','content type','page title']);
+const RELS = item => ({protocol:['is http','is https'], URL:['matches','does not match','is in target scope','is not in target scope'],
+  request:['contains parameters','does not contain parameters','was intercepted','was not intercepted','was modified','was not modified'],
+  cookie:['matches','does not match','in response matches','in response does not match'], 'any header':['matches','does not match','in response matches','in response does not match'],
+  body:['matches','does not match','of response matches','of response does not match']}[item] || ['matches','does not match']);
+function rulesEditor(box, list, items){
+  box.replaceChildren();
+  const t = el('table',{class:'grid rules'}, el('thead',{}, el('tr',{}, ...['Actif','Opérateur','Élément','Relation','Condition',''].map(h=>el('th',{text:h})))));
+  const tb = el('tbody'); t.append(tb);
+  list.forEach((r,i)=>{
+    const rel = el('select',{onchange:e=>r.relationship=e.target.value}, ...RELS(r.item).map(x=>el('option',{value:x,text:x,selected:x===r.relationship})));
+    tb.append(el('tr',{},
+      el('td',{}, el('input',{type:'checkbox',checked:r.enabled,onchange:e=>r.enabled=e.target.checked})),
+      el('td',{}, el('select',{onchange:e=>r.op=e.target.value}, ...['and','or'].map(x=>el('option',{value:x,text:x==='and'?'ET':'OU',selected:x===r.op})))),
+      el('td',{}, el('select',{onchange:e=>{ r.item=e.target.value; r.relationship=RELS(r.item)[0]; rulesEditor(box,list,items); }}, ...items.map(x=>el('option',{value:x,text:x,selected:x===r.item})))),
+      el('td',{}, rel),
+      el('td',{}, el('input',{value:r.condition||'',oninput:e=>r.condition=e.target.value})),
+      el('td',{}, el('button',{text:'✕',onclick:()=>{ list.splice(i,1); rulesEditor(box,list,items); }}))));
+  });
+  box.append(t, el('button',{text:'Ajouter une règle',onclick:()=>{ list.push({enabled:true,op:'and',item:'URL',relationship:'matches',condition:''}); rulesEditor(box,list,items); }}));
+}
+function mrEditor(box, list){
+  box.replaceChildren();
+  const TYPES=['request header','request body','request first line','response header','response body'];
+  const TFR={'request header':'En-tête de requête','request body':'Corps de requête','request first line':'Première ligne','response header':'En-tête de réponse','response body':'Corps de réponse'};
+  const t = el('table',{class:'grid rules'}, el('thead',{}, el('tr',{}, ...['Actif','Type','Rechercher (regex)','Remplacer par','Littéral','Commentaire',''].map(h=>el('th',{text:h})))));
+  const tb=el('tbody'); t.append(tb);
+  list.forEach((r,i)=>tb.append(el('tr',{},
+    el('td',{}, el('input',{type:'checkbox',checked:r.enabled,onchange:e=>r.enabled=e.target.checked})),
+    el('td',{}, el('select',{onchange:e=>r.type=e.target.value}, ...TYPES.map(x=>el('option',{value:x,text:TFR[x],selected:x===r.type})))),
+    el('td',{}, el('input',{value:r.matching,oninput:e=>r.matching=e.target.value,style:'font-family:var(--mono)'})),
+    el('td',{}, el('input',{value:r.replace,oninput:e=>r.replace=e.target.value,style:'font-family:var(--mono)'})),
+    el('td',{}, el('input',{type:'checkbox',checked:r.literal,onchange:e=>r.literal=e.target.checked})),
+    el('td',{}, el('input',{value:r.comment||'',oninput:e=>r.comment=e.target.value})),
+    el('td',{}, el('button',{text:'✕',onclick:()=>{ list.splice(i,1); mrEditor(box,list); }}))
+  )));
+  box.append(t, el('p',{class:'muted',text:'En-tête : une recherche vide ajoute le remplacement comme nouvel en-tête ; un remplacement vide supprime la ligne.'}),
+    el('button',{text:'Ajouter une règle',onclick:()=>{ list.push({enabled:true,type:'request header',matching:'',replace:'',literal:false,comment:''}); mrEditor(box,list); }}));
+}
+function renderConfig(){
+  const c = S.config; if (!c) return;
+  $('#optTimeout').value=c.timeout_secs; $('#optPassive').checked=c.passive_scan; $('#optScopeOnly').checked=c.history_in_scope_only; $('#optPass').value=c.tls_passthrough.join('\n');
+  rulesEditor($('#reqRules'), c.request_rules, REQ_ITEMS); rulesEditor($('#respRules'), c.response_rules, RESP_ITEMS); mrEditor($('#mrRules'), c.match_replace);
+  renderScopeList();
+}
+$('#optSave').onclick = async()=>{
+  const c=S.config; c.timeout_secs=Math.max(1,parseInt($('#optTimeout').value,10)||30); c.passive_scan=$('#optPassive').checked; c.history_in_scope_only=$('#optScopeOnly').checked;
+  c.tls_passthrough=$('#optPass').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  try { await api('PUT','/config',c); toast('Paramètres appliqués'); } catch(e){ toast(e.message,true); }
+};
+$('#projSave').onclick = async()=>{ try{ const r=await api('POST','/project/save',{path:$('#projPath').value}); toast('Projet enregistré : '+r.path); $('#projName').textContent=r.path.split('/').pop(); }catch(e){ toast(e.message,true); } };
+$('#projLoad').onclick = async()=>{ try{ const r=await api('POST','/project/load',{path:$('#projPath').value}); toast('Projet ouvert : '+r.path); }catch(e){ toast(e.message,true); } };
+$('#projExport').onclick = ()=>{ location.href=withToken('/project/export'); };
+for (const [id,p] of [['#caDer','/ca.der'],['#caPem','/ca.pem'],['#caLink','/ca.der']]) $(id).onclick = e=>{ e.preventDefault(); location.href=withToken(p); };
+
+// ---------------------------------------------------------------- intercept wiring
+$('#interceptBtn').onclick = async()=>{ await api('POST','/intercept',{requests:!S.config.intercept_requests}); S.config.intercept_requests=!S.config.intercept_requests; renderIntercept(); loadPending(); };
+$('#interceptResp').onchange = async e=>{ await api('POST','/intercept',{responses:e.target.checked}); S.config.intercept_responses=e.target.checked; };
+$('#fwdBtn').onclick=()=>decide('forward'); $('#dropBtn').onclick=()=>decide('drop');
+$('#pendRep').onclick = async()=>{ const c=S.curPending; if(!c||c.kind!=='request') return; const u=new URL(c.origin); const svc={host:u.hostname.replace(/^\[|\]$/g,''),port:+(u.port||(u.protocol==='https:'?443:80)),secure:u.protocol==='https:'}; await api('POST','/repeater/tabs',{service:svc,request:bytesToB64(interceptV.get())}); toast('Envoyé au répéteur'); };
+document.addEventListener('keydown', e=>{ if ((e.ctrlKey||e.metaKey) && e.key==='f' && $('#page-proxy').classList.contains('active') && S.curPending){ e.preventDefault(); decide('forward'); } });
+
+// ---------------------------------------------------------------- boot
+function build(){
+  interceptV = Viewer('Message intercepté',{editable:true});
+  $('#interceptHost').append(interceptV.root);
+  histT = HistoryTable({table:$('#histTable'), msgs:$('#histMsgs'), filters:$('#histFilters'), defaultTools:['proxy'], cols:['id','host','method','path','params','edited','status','length','mime','ext','title','comment','ip','time']});
+  logT = HistoryTable({table:$('#logTable'), msgs:$('#logMsgs'), filters:$('#logFilters'), defaultTools:['proxy','repeater','scanner','crawler'], cols:['id','time','tool','method','host','path','status','length','mime','elapsed_ms']});
+  logT.filter.hideStatic=false; $$('#logFilters input[type=checkbox]')[1].checked=false;
+  targetT = HistoryTable({table:$('#targetTable'), msgs:$('#targetMsgs'), filters:null, defaultTools:['proxy','repeater','scanner','crawler'], cols:['id','method','path','params','status','length','mime','title']});
+  targetT.filter.hideStatic=false;
+  repReq = Viewer('Requête',{editable:true}); repResp = Viewer('Réponse',{response:true});
+  $('#repMsgs').append(repReq.root, repResp.root);
+}
+async function boot(){
+  if (!TOKEN){ showLogin(); return; }
+  try { await loadAll(); await initDecoder(); connectEvents(); }
+  catch(e){ toast(e.message, true); }
+}
+build(); boot();
+</script>
+</body>
+</html>
