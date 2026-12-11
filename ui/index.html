@@ -123,9 +123,14 @@ tr.hl-red td{background:#4a2224}tr.hl-orange td{background:#4a3520}tr.hl-yellow 
     <button data-page="dashboard" class="active">Tableau de bord</button>
     <button data-page="target">Cible</button>
     <button data-page="proxy">Proxy<span class="badge" id="pendingBadge" hidden>0</span></button>
+    <button data-page="intruder">Intruder</button>
     <button data-page="repeater">Répéteur</button>
+    <button data-page="sequencer">Sequencer</button>
+    <button data-page="race">Race</button>
     <button data-page="decoder">Décodeur</button>
     <button data-page="comparer">Comparateur</button>
+    <button data-page="collaborator">Collaborator<span class="badge" id="collabBadge" hidden>0</span></button>
+    <button data-page="extensions">Extensions</button>
     <button data-page="logger">Journal</button>
     <button data-page="settings">Paramètres</button>
   </nav>
@@ -246,6 +251,163 @@ tr.hl-red td{background:#4a2224}tr.hl-orange td{background:#4a3520}tr.hl-yellow 
   <div class="split-h" id="cmpOut"><div class="pane"><h3>A</h3><div class="diff" id="cmpLeft"></div></div><div class="pane"><h3>B</h3><div class="diff" id="cmpRight"></div></div></div>
 </section>
 
+<!-- ================= INTRUDER ================= -->
+<section class="page" id="page-intruder">
+  <div class="toolbar">
+    Cible <input id="intHost" style="width:150px"><input id="intPort" style="width:64px"><label><input type="checkbox" id="intTls"> HTTPS</label>
+    <span class="sep"></span>
+    Type <select id="intType"><option value="Sniper">Sniper</option><option value="BatteringRam">Battering ram</option><option value="Pitchfork">Pitchfork</option><option value="ClusterBomb">Cluster bomb</option></select>
+    <button id="intMark" title="Entoure la sélection de la requête de deux §">Marquer § la sélection</button>
+    <button id="intClearMarks">Effacer les §</button>
+    <span class="grow"></span>
+    <button class="primary" id="intStart">Démarrer l'attaque</button>
+    <span class="muted" id="intInfo"></span>
+  </div>
+  <div class="split-h">
+    <div class="pane" style="flex:0 0 44%">
+      <h3>Requête modèle <span class="muted" style="text-transform:none">— entourez chaque valeur à fuzzer de deux §</span></h3>
+      <textarea id="intTemplate" spellcheck="false" style="flex:0 0 38%;border:0;border-radius:0"></textarea>
+      <h3>Jeux de payloads <span class="grow"></span><span class="muted" id="intSetsHint"></span><button id="intAddSet">+ jeu</button></h3>
+      <div class="scroll" id="intSets" style="flex:0 0 28%"></div>
+      <h3>Options et extraction</h3>
+      <div class="scroll" style="flex:1">
+        <div class="form" style="grid-template-columns:150px 1fr;padding:10px">
+          <label>Traitement</label><div id="intRules"></div>
+          <label>Grep-match</label><input id="intGrep" placeholder="chaînes à repérer, séparées par des virgules">
+          <label>Grep-extract</label><input id="intExtract" placeholder="regex de capture (1er groupe), séparées par des virgules">
+          <label>Concurrence</label><input type="number" id="intConc" value="10" min="1" max="64" style="width:80px">
+          <label>Délai (ms)</label><input type="number" id="intDelay" value="0" min="0" style="width:80px">
+          <label>Limite de requêtes</label><input type="number" id="intMax" value="5000" min="1" style="width:100px">
+          <label>Content-Length</label><label><input type="checkbox" id="intFix" checked> mettre à jour automatiquement</label>
+        </div>
+      </div>
+    </div>
+    <div class="pane">
+      <h3>Attaques <select id="intAttackSel" style="max-width:260px"></select><button id="intCancel">Arrêter</button><button id="intDelete" class="danger">Supprimer</button><span class="grow"></span><span class="muted" id="intProgress"></span></h3>
+      <div class="split-v">
+        <div class="tablewrap" style="flex:0 0 42%"><table class="grid" id="intResults"><thead></thead><tbody></tbody></table></div>
+        <div class="resizer"></div>
+        <div class="split-h" id="intMsgs"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SEQUENCER ================= -->
+<section class="page" id="page-sequencer">
+  <div class="toolbar">
+    <button id="seqModeCap" class="on">Capturer en direct</button><button id="seqModePaste">Coller des jetons</button>
+    <span class="grow"></span><span class="muted" id="seqInfo"></span>
+  </div>
+  <div class="split-h">
+    <div class="pane" style="flex:0 0 42%">
+      <div id="seqCapturePanel">
+        <h3>Requête à répéter</h3>
+        <div class="toolbar" style="background:none;border:0">Cible <input id="seqHost" style="width:150px"><input id="seqPort" style="width:64px"><label><input type="checkbox" id="seqTls"> HTTPS</label></div>
+        <textarea id="seqRequest" spellcheck="false" style="flex:0 0 34%;border:0;border-radius:0"></textarea>
+        <div class="form" style="grid-template-columns:140px 1fr;padding:10px">
+          <label>Emplacement du jeton</label>
+          <span><select id="seqLocType"><option value="cookie">Cookie</option><option value="header">En-tête de réponse</option><option value="regex">Regex (1er groupe)</option></select> <input id="seqLocName" placeholder="nom ou motif" style="width:60%"></span>
+          <label>Nombre de jetons</label><input type="number" id="seqCount" value="200" min="2" style="width:100px">
+        </div>
+        <div class="box"><button class="primary" id="seqCapture">Capturer les jetons</button> <span class="muted" id="seqCapInfo"></span></div>
+      </div>
+      <div id="seqPastePanel" style="display:none;flex:1;flex-direction:column">
+        <h3>Jetons collés (un par ligne)</h3>
+        <textarea id="seqTokens" spellcheck="false" style="flex:1;border:0;border-radius:0"></textarea>
+        <div class="box"><button class="primary" id="seqAnalyzePaste">Analyser</button></div>
+      </div>
+    </div>
+    <div class="pane">
+      <h3>Analyse</h3>
+      <div class="scroll" id="seqAnalysis"><div class="empty">Capturez ou collez des jetons, puis lancez l'analyse.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= RACE ================= -->
+<section class="page" id="page-race">
+  <div class="toolbar">
+    Cible <input id="raceHost" style="width:150px"><input id="racePort" style="width:64px"><label><input type="checkbox" id="raceTls"> HTTPS</label>
+    <span class="sep"></span>
+    Requêtes <input type="number" id="raceCount" value="20" min="1" max="256" style="width:80px">
+    Mode <select id="raceMode"><option value="lastbyte">Synchronisation dernier octet</option><option value="parallel">Parallèle</option></select>
+    <label><input type="checkbox" id="raceFix" checked> MàJ Content-Length</label>
+    <button class="primary" id="raceSend">Envoyer le lot</button>
+    <span class="grow"></span><span class="muted" id="raceInfo"></span>
+  </div>
+  <div class="split-v">
+    <div class="split-h" style="flex:0 0 40%">
+      <div class="pane"><h3>Requête (envoyée N fois)</h3><textarea id="raceRequest" spellcheck="false" style="border:0;border-radius:0"></textarea></div>
+    </div>
+    <div class="resizer"></div>
+    <div class="pane" style="border:0">
+      <h3>Résultats <span class="muted" style="text-transform:none">— les écarts de statut ou de longueur trahissent une condition de course</span></h3>
+      <div class="split-v">
+        <div class="tablewrap" style="flex:0 0 50%"><table class="grid" id="raceResults"><thead></thead><tbody></tbody></table></div>
+        <div class="resizer"></div>
+        <div class="viewer-host" id="raceMsgs" style="display:flex;min-height:0"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= COLLABORATOR ================= -->
+<section class="page" id="page-collaborator">
+  <div class="toolbar">
+    <button class="primary" id="collabPayload">Générer un payload</button>
+    <input id="collabPayloadOut" readonly style="width:360px" placeholder="le payload apparaîtra ici — insérez-le dans la cible">
+    <button id="collabCopy">Copier</button>
+    <span class="grow"></span>
+    <button id="collabClear" class="danger">Vider le journal</button>
+  </div>
+  <div class="split-h">
+    <div class="pane" style="flex:0 0 360px">
+      <h3>Configuration du serveur OOB</h3>
+      <div class="form" style="grid-template-columns:120px 1fr;padding:12px">
+        <label>Activé</label><label><input type="checkbox" id="collabEnabled"> démarrer les serveurs</label>
+        <label>Domaine</label><input id="collabDomain" placeholder="oob.exemple.fr (wildcard DNS)">
+        <label>Écoute HTTP</label><input id="collabHttp" value="0.0.0.0:8070">
+        <label>Écoute DNS</label><input id="collabDns" placeholder="0.0.0.0:53 (vide = désactivé)">
+        <label>IP de réponse DNS</label><input id="collabIp" placeholder="IP publique du serveur">
+        <span></span><button class="primary" id="collabApply">Appliquer</button>
+      </div>
+      <div class="box muted" style="font-size:12px">Pour un vrai test hors-bande, ce serveur doit être joignable publiquement, et pour le schéma par sous-domaine il faut un domaine en wildcard DNS pointant ici. En local, il capte tout ce qui peut atteindre l'adresse d'écoute.</div>
+    </div>
+    <div class="pane">
+      <h3>Interactions <span class="grow"></span><span class="muted" id="collabInfo"></span></h3>
+      <div class="split-v">
+        <div class="tablewrap" style="flex:0 0 50%"><table class="grid" id="collabTable"><thead><tr><th>#</th><th>Heure</th><th>Type</th><th>Token</th><th>Source</th><th>Résumé</th></tr></thead><tbody></tbody></table></div>
+        <div class="resizer"></div>
+        <div class="advisory" id="collabDetail"><div class="empty">Sélectionnez une interaction.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= EXTENSIONS ================= -->
+<section class="page" id="page-extensions">
+  <div class="split-h">
+    <div class="pane" style="flex:0 0 260px">
+      <h3>Extensions <span class="grow"></span><button id="extNew">Nouvelle</button></h3>
+      <div class="scroll" id="extList"></div>
+      <div class="box muted" style="font-size:12px">Scripts en langage Rhai. Hooks : <span class="kbd">process_request</span>, <span class="kbd">process_response</span>, <span class="kbd">passive_check</span>. Aucun accès fichier ni réseau.</div>
+    </div>
+    <div class="pane">
+      <h3>Éditeur <span class="grow"></span><span class="muted" id="extHooks"></span></h3>
+      <div class="toolbar" style="background:none;border-bottom:1px solid var(--line)">
+        Nom <input id="extName" style="width:200px">
+        <label><input type="checkbox" id="extEnabled"> activée</label>
+        <button id="extValidate">Valider</button>
+        <button class="primary" id="extSave">Enregistrer</button>
+        <button id="extExample">Charger l'exemple</button>
+        <span class="muted" id="extMsg"></span>
+      </div>
+      <textarea id="extSource" spellcheck="false" style="flex:1;border:0;border-radius:0"></textarea>
+    </div>
+  </div>
+</section>
+
 <!-- ================= LOGGER ================= -->
 <section class="page" id="page-logger">
   <div class="toolbar" id="logFilters"></div>
@@ -271,6 +433,7 @@ tr.hl-red td{background:#4a2224}tr.hl-orange td{background:#4a3520}tr.hl-yellow 
         <label>Délai par requête (s)</label><input type="number" id="optTimeout" min="1" max="600" style="width:90px">
         <label>Analyse passive</label><label><input type="checkbox" id="optPassive"> Analyser tout le trafic du périmètre (ou tout, sans périmètre)</label>
         <label>Historique</label><label><input type="checkbox" id="optScopeOnly"> N'enregistrer que le trafic du périmètre</label>
+        <label>HTTP/2</label><label><input type="checkbox" id="optHttp2"> Intercepter le HTTP/2 (ALPN h2)</label>
         <label>TLS pass-through</label><textarea id="optPass" style="height:60px" placeholder="une regex d'hôte par ligne, ex. .*\.googleapis\.com"></textarea>
       </div></div>
     <div class="box"><h2>Règles d'interception des requêtes</h2><div id="reqRules"></div></div>
@@ -307,7 +470,7 @@ function toast(msg, err){ const t=el('div',{class:'toast'+(err?' err':''),text:m
 function fmtSize(n){ return n<1024? n+' o' : n<1048576? (n/1024).toFixed(1)+' Ko' : (n/1048576).toFixed(1)+' Mo'; }
 const SEV_FR = {High:'Élevée',Medium:'Moyenne',Low:'Faible',Information:'Info'};
 const SEV_ORDER = {High:3,Medium:2,Low:1,Information:0};
-const TOOL_FR = {proxy:'Proxy',repeater:'Répéteur',scanner:'Scanner',crawler:'Exploration'};
+const TOOL_FR = {proxy:'Proxy',repeater:'Répéteur',scanner:'Scanner',crawler:'Exploration',intruder:'Intruder'};
 
 let TOKEN = '';
 { const m = location.hash.match(/token=([^&]+)/); if (m){ TOKEN=decodeURIComponent(m[1]); sessionStorage.setItem('ostoken',TOKEN); history.replaceState(null,'',location.pathname); } else TOKEN = sessionStorage.getItem('ostoken')||''; }
@@ -330,6 +493,9 @@ function show(page){
   $$('section.page').forEach(s=>s.classList.toggle('active', s.id==='page-'+page));
   if (page==='target') renderTree();
   if (page==='comparer') loadComparer();
+  if (page==='intruder') loadIntruder();
+  if (page==='collaborator') loadCollab();
+  if (page==='extensions') loadExtensions();
 }
 $$('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.page));
 
@@ -466,6 +632,10 @@ function connectEvents(){
       case 'config': api('GET','/config').then(c=>{ S.config=c; renderIntercept(); renderScopeList(); }); break;
       case 'repeater': loadRepeater(); break;
       case 'comparer': loadComparer(); break;
+      case 'intruder': onIntruderEvent(m); break;
+      case 'sequencer': onSequencerEvent(m); break;
+      case 'collab': onCollabEvent(m); break;
+      case 'extensions': if (!$('#page-extensions').classList.contains('active')) loadExtensions(); break;
       case 'reload': loadAll(); break;
     }
   };
@@ -491,6 +661,9 @@ function entryMenu(ev, id){
   const hl = c => async()=>{ await api('PATCH','/history/'+id,{highlight:c}); r.highlight=c; refreshTables(); };
   menu(ev.clientX, ev.clientY, [
     ['Envoyer au répéteur', async()=>{ await api('POST','/repeater/tabs',{from_entry:id}); await loadRepeater(true); show('repeater'); }],
+    ['Envoyer à l\'Intruder', async()=>{ const e=await entryFull(id); sendToIntruder(e.service, b64ToBytes(e.request)); }],
+    ['Envoyer au Sequencer', async()=>{ const e=await entryFull(id); sendToSequencer(e.service, b64ToBytes(e.request)); }],
+    ['Envoyer au Race', async()=>{ const e=await entryFull(id); sendToRace(e.service, b64ToBytes(e.request)); }],
     ['Comparer la requête', async()=>{ await api('POST','/comparer/items',{from_entry:id,which:'request'}); toast('Ajouté au comparateur'); }],
     ['Comparer la réponse', async()=>{ await api('POST','/comparer/items',{from_entry:id,which:'response'}); toast('Ajouté au comparateur'); }],
     ['Lancer un audit actif', async()=>{ await api('POST','/scans/audit',{from_entry:id}); toast('Audit lancé (voir Tableau de bord)'); }],
@@ -512,6 +685,7 @@ const COLS = [
   ['params','Params',r=>r.params?'✓':''], ['edited','Modifié',r=>r.edited?'✓':''], ['status','Statut',r=>r.error?'erreur':(r.status||'')],
   ['length','Longueur',r=>r.length], ['mime','Type MIME',r=>r.mime], ['ext','Ext.',r=>r.ext], ['title','Titre',r=>r.title],
   ['tool','Outil',r=>TOOL_FR[r.tool]||r.tool], ['comment','Commentaire',r=>r.comment], ['ip','IP',r=>r.ip||''],
+  ['protocol','Proto',r=>r.protocol||'1.1'],
   ['elapsed_ms','ms',r=>r.elapsed_ms], ['time','Heure',r=>new Date(r.time).toLocaleTimeString()],
 ];
 const STATIC = /^(png|jpe?g|gif|svg|ico|css|woff2?|ttf|eot|webp|map|mp4|mp3)$/;
@@ -870,12 +1044,12 @@ function mrEditor(box, list){
 }
 function renderConfig(){
   const c = S.config; if (!c) return;
-  $('#optTimeout').value=c.timeout_secs; $('#optPassive').checked=c.passive_scan; $('#optScopeOnly').checked=c.history_in_scope_only; $('#optPass').value=c.tls_passthrough.join('\n');
+  $('#optTimeout').value=c.timeout_secs; $('#optPassive').checked=c.passive_scan; $('#optScopeOnly').checked=c.history_in_scope_only; $('#optPass').value=c.tls_passthrough.join('\n'); $('#optHttp2').checked=c.http2!==false;
   rulesEditor($('#reqRules'), c.request_rules, REQ_ITEMS); rulesEditor($('#respRules'), c.response_rules, RESP_ITEMS); mrEditor($('#mrRules'), c.match_replace);
   renderScopeList();
 }
 $('#optSave').onclick = async()=>{
-  const c=S.config; c.timeout_secs=Math.max(1,parseInt($('#optTimeout').value,10)||30); c.passive_scan=$('#optPassive').checked; c.history_in_scope_only=$('#optScopeOnly').checked;
+  const c=S.config; c.timeout_secs=Math.max(1,parseInt($('#optTimeout').value,10)||30); c.passive_scan=$('#optPassive').checked; c.history_in_scope_only=$('#optScopeOnly').checked; c.http2=$('#optHttp2').checked;
   c.tls_passthrough=$('#optPass').value.split('\n').map(s=>s.trim()).filter(Boolean);
   try { await api('PUT','/config',c); toast('Paramètres appliqués'); } catch(e){ toast(e.message,true); }
 };
@@ -891,21 +1065,174 @@ $('#fwdBtn').onclick=()=>decide('forward'); $('#dropBtn').onclick=()=>decide('dr
 $('#pendRep').onclick = async()=>{ const c=S.curPending; if(!c||c.kind!=='request') return; const u=new URL(c.origin); const svc={host:u.hostname.replace(/^\[|\]$/g,''),port:+(u.port||(u.protocol==='https:'?443:80)),secure:u.protocol==='https:'}; await api('POST','/repeater/tabs',{service:svc,request:bytesToB64(interceptV.get())}); toast('Envoyé au répéteur'); };
 document.addEventListener('keydown', e=>{ if ((e.ctrlKey||e.metaKey) && e.key==='f' && $('#page-proxy').classList.contains('active') && S.curPending){ e.preventDefault(); decide('forward'); } });
 
+// ================================================================ INTRUDER
+let intReq, intResp, raceResp, raceRows=[];
+let intSets=[], intRules=[], intCurAttack=null, intAttacks=[];
+const ATTACK_FR={Sniper:'Sniper',BatteringRam:'Battering ram',Pitchfork:'Pitchfork',ClusterBomb:'Cluster bomb'};
+
+function intService(){ return {host:$('#intHost').value.trim(), port:parseInt($('#intPort').value,10)||($('#intTls').checked?443:80), secure:$('#intTls').checked}; }
+$('#intTls').onchange=()=>{ const p=$('#intPort'); if($('#intTls').checked&&p.value==='80')p.value='443'; if(!$('#intTls').checked&&p.value==='443')p.value='80'; };
+
+function marker(){ return '§'; }
+$('#intMark').onclick=()=>{ const t=$('#intTemplate'); const s=t.selectionStart,e=t.selectionEnd; if(s===e){ toast('Sélectionnez d\'abord une valeur dans la requête',true); return; } const v=t.value; t.value=v.slice(0,s)+marker()+v.slice(s,e)+marker()+v.slice(e); updateSetsHint(); };
+$('#intClearMarks').onclick=()=>{ $('#intTemplate').value=$('#intTemplate').value.split(marker()).join(''); updateSetsHint(); };
+$('#intTemplate').addEventListener('input',updateSetsHint);
+$('#intType').onchange=()=>{ renderIntruderSets(); updateSetsHint(); };
+function countPositions(){ return ($('#intTemplate').value.match(/§/g)||[]).length/2|0; }
+function updateSetsHint(){ const n=countPositions(); const t=$('#intType').value; const need=(t==='Sniper'||t==='BatteringRam')?1:n; $('#intSetsHint').textContent=n+' position(s) · '+need+' jeu(x) attendu(s)'; }
+
+function buildIntruderSets(){ intSets=[{type:'list',items:''}]; intRules=[]; renderIntruderSets(); renderIntRules(); }
+function renderIntruderSets(){
+  const box=$('#intSets'); box.replaceChildren();
+  intSets.forEach((s,i)=>{
+    const typeSel=el('select',{onchange:e=>{ s.type=e.target.value; renderIntruderSets(); }},...['list','numbers','brute'].map(v=>el('option',{value:v,text:{list:'Liste',numbers:'Nombres',brute:'Force brute'}[v],selected:v===s.type})));
+    const row=el('div',{style:'border:1px solid var(--line);border-radius:5px;padding:8px;margin:6px'}, el('div',{style:'display:flex;gap:6px;align-items:center;margin-bottom:5px'}, el('b',{style:'color:var(--muted)',text:'Jeu '+(i+1)}), typeSel, el('span',{class:'grow'}), intSets.length>1?el('button',{text:'✕',onclick:()=>{ intSets.splice(i,1); renderIntruderSets(); }}):''));
+    if(s.type==='list') row.append(el('textarea',{style:'height:70px',placeholder:'un payload par ligne',oninput:e=>s.items=e.target.value},s.items||''));
+    else if(s.type==='numbers') row.append(el('div',{class:'toolbar',style:'background:none;border:0;padding:0'},'de ',el('input',{type:'number',value:s.from??1,style:'width:80px',oninput:e=>s.from=+e.target.value}),'à ',el('input',{type:'number',value:s.to??100,style:'width:80px',oninput:e=>s.to=+e.target.value}),'pas ',el('input',{type:'number',value:s.step??1,style:'width:60px',oninput:e=>s.step=+e.target.value})));
+    else row.append(el('div',{class:'toolbar',style:'background:none;border:0;padding:0'},'charset ',el('input',{value:s.charset??'abc123',style:'width:140px',oninput:e=>s.charset=e.target.value}),'min ',el('input',{type:'number',value:s.min??1,style:'width:60px',oninput:e=>s.min=+e.target.value}),'max ',el('input',{type:'number',value:s.max??2,style:'width:60px',oninput:e=>s.max=+e.target.value})));
+    box.append(row);
+  });
+}
+$('#intAddSet').onclick=()=>{ intSets.push({type:'list',items:''}); renderIntruderSets(); };
+function renderIntRules(){
+  const box=$('#intRules'); box.replaceChildren();
+  intRules.forEach((r,i)=>box.append(el('span',{class:'kbd',style:'margin:2px;display:inline-block'}, ruleLabel(r), el('span',{text:' ✕',style:'cursor:pointer',onclick:()=>{ intRules.splice(i,1); renderIntRules(); }}))));
+  const add=el('select',{style:'margin-left:6px',onchange:e=>{ if(!e.target.value)return; addIntRule(e.target.value); e.target.value=''; }}, el('option',{value:'',text:'+ règle'}),...[['url','URL-encode'],['base64','Base64'],['upper','MAJUSCULES'],['lower','minuscules'],['prefix','Préfixe…'],['suffix','Suffixe…']].map(([v,l])=>el('option',{value:v,text:l})));
+  box.append(add);
+}
+function ruleLabel(r){ return r.type==='encode'?'encode:'+r.kind : r.type==='case'?(r.upper?'MAJ':'min') : r.type==='prefix'?'préf «'+r.value+'»' : r.type==='suffix'?'suff «'+r.value+'»' : r.type; }
+function addIntRule(v){ if(v==='url')intRules.push({type:'encode',kind:'url'}); else if(v==='base64')intRules.push({type:'encode',kind:'base64'}); else if(v==='upper')intRules.push({type:'case',upper:true}); else if(v==='lower')intRules.push({type:'case',upper:false}); else if(v==='prefix'){const s=prompt('Préfixe');if(s!=null)intRules.push({type:'prefix',value:s});} else if(v==='suffix'){const s=prompt('Suffixe');if(s!=null)intRules.push({type:'suffix',value:s});} renderIntRules(); }
+
+function sendToIntruder(service, bytes){ $('#intHost').value=service.host; $('#intPort').value=service.port; $('#intTls').checked=service.secure; $('#intTemplate').value=txt(bytes); buildIntruderSets(); updateSetsHint(); show('intruder'); }
+
+$('#intStart').onclick=async()=>{
+  const sets=intSets.map(s=> s.type==='list'?{type:'list',items:(s.items||'').split('\n').filter(x=>x.length)} : s.type==='numbers'?{type:'numbers',from:s.from|0,to:s.to|0,step:s.step||1} : {type:'brute',charset:s.charset||'',min:s.min|0,max:s.max|0});
+  const cfg={ service:intService(), template:bytesToB64(te.encode($('#intTemplate').value)), attack_type:$('#intType').value, payload_sets:sets, processing:intRules, grep_match:$('#intGrep').value.split(',').map(x=>x.trim()).filter(Boolean), grep_extract:$('#intExtract').value.split(',').map(x=>x.trim()).filter(Boolean), concurrency:+$('#intConc').value||10, delay_ms:+$('#intDelay').value||0, max_requests:+$('#intMax').value||5000, fix_content_length:$('#intFix').checked };
+  try{ const r=await api('POST','/intruder/start',cfg); toast('Attaque lancée'); await loadIntruder(); intCurAttack=r.id; $('#intAttackSel').value=r.id; selectAttack(r.id); }catch(e){ toast(e.message,true); }
+};
+async function loadIntruder(){
+  if(!$('#intHost').value && S.rows.length){ /* leave as is */ }
+  intAttacks=await api('GET','/intruder/attacks');
+  const sel=$('#intAttackSel'); const cur=sel.value; sel.replaceChildren(...intAttacks.map(a=>el('option',{value:a.id,text:'#'+a.id+' '+ATTACK_FR[a.attack_type]+' ('+a.done+'/'+a.total+') '+a.state})));
+  if(intAttacks.find(a=>''+a.id===cur)) sel.value=cur; else if(intAttacks.length){ sel.value=intAttacks[0].id; intCurAttack=intAttacks[0].id; selectAttack(intCurAttack); }
+}
+$('#intAttackSel').onchange=e=>{ intCurAttack=+e.target.value; selectAttack(intCurAttack); };
+$('#intCancel').onclick=()=>{ if(intCurAttack) api('POST','/intruder/attacks/'+intCurAttack+'/cancel'); };
+$('#intDelete').onclick=async()=>{ if(intCurAttack){ await api('DELETE','/intruder/attacks/'+intCurAttack); intCurAttack=null; await loadIntruder(); $('#intResults tbody').replaceChildren(); } };
+async function selectAttack(id){
+  const a=await api('GET','/intruder/attacks/'+id); intCurAttack=id;
+  $('#intProgress').textContent=a.state+' — '+a.done+'/'+a.total+(a.message?' · '+a.message:'');
+  const thead=$('#intResults thead'); const cols=['#','Payload','Statut','Longueur','Mots','ms',...a.grep_match.map(g=>'≈'+g),...a.grep_extract.map((_,i)=>'extr'+(i+1))];
+  thead.replaceChildren(el('tr',{},...cols.map(c=>el('th',{text:c}))));
+  const tb=$('#intResults tbody'); const frag=document.createDocumentFragment();
+  for(const r of a.results){
+    const tr=el('tr',{}, el('td',{text:r.index+(r.error?' ⚠':'')}), el('td',{text:r.payloads.join(' / '),title:r.error||''}), el('td',{text:r.error?'err':r.status}), el('td',{text:r.length}), el('td',{text:r.words}), el('td',{text:r.elapsed_ms}), ...r.grep.map(g=>el('td',{text:g?'✓':'',style:g?'color:var(--ok);font-weight:700':''})), ...r.extract.map(x=>el('td',{text:x,title:x})));
+    tr.onclick=async()=>{ $$('#intResults tr.sel').forEach(x=>x.classList.remove('sel')); tr.classList.add('sel'); const raw=await api('GET','/intruder/attacks/'+id+'/result/'+r.index); intReq.set(b64ToBytes(raw.request)); intResp.set(raw.response?b64ToBytes(raw.response):null, raw.response_body_decoded?b64ToBytes(raw.response_body_decoded):null); };
+    tr.oncontextmenu=e=>{ e.preventDefault(); menu(e.clientX,e.clientY,[['Envoyer au répéteur',async()=>{ const s=await api('POST','/intruder/attacks/'+id+'/result/'+r.index+'/send'); await api('POST','/repeater/tabs',{from_entry:s.entry}); await loadRepeater(true); show('repeater'); }]]); };
+    frag.append(tr);
+  }
+  tb.replaceChildren(frag);
+}
+function onIntruderEvent(m){ if($('#page-intruder').classList.contains('active')){ if(m.id===intCurAttack) selectAttack(intCurAttack); loadIntruder(); } }
+
+// ================================================================ SEQUENCER
+let seqMode='capture';
+function seqService(){ return {host:$('#seqHost').value.trim(), port:parseInt($('#seqPort').value,10)||($('#seqTls').checked?443:80), secure:$('#seqTls').checked}; }
+$('#seqModeCap').onclick=()=>{ seqMode='capture'; $('#seqModeCap').classList.add('on'); $('#seqModePaste').classList.remove('on'); $('#seqCapturePanel').style.display=''; $('#seqPastePanel').style.display='none'; };
+$('#seqModePaste').onclick=()=>{ seqMode='paste'; $('#seqModePaste').classList.add('on'); $('#seqModeCap').classList.remove('on'); $('#seqCapturePanel').style.display='none'; $('#seqPastePanel').style.display='flex'; };
+function sendToSequencer(service, bytes){ $('#seqHost').value=service.host; $('#seqPort').value=service.port; $('#seqTls').checked=service.secure; $('#seqRequest').value=txt(bytes); show('sequencer'); }
+let seqCapId=null;
+$('#seqCapture').onclick=async()=>{
+  const loc=$('#seqLocType').value==='cookie'?{type:'cookie',name:$('#seqLocName').value}:$('#seqLocType').value==='header'?{type:'header',name:$('#seqLocName').value}:{type:'regex',pattern:$('#seqLocName').value};
+  try{ const r=await api('POST','/sequencer/capture',{service:seqService(),request:bytesToB64(te.encode($('#seqRequest').value)),location:loc,count:+$('#seqCount').value||200,concurrency:6}); seqCapId=r.id; $('#seqCapInfo').textContent='Capture en cours…'; }catch(e){ toast(e.message,true); }
+};
+$('#seqAnalyzePaste').onclick=async()=>{ const toks=$('#seqTokens').value.split('\n').map(s=>s.trim()).filter(Boolean); if(toks.length<2){ toast('Collez au moins deux jetons',true); return; } try{ renderAnalysis(await api('POST','/sequencer/analyze',{tokens:toks})); }catch(e){ toast(e.message,true); } };
+function onSequencerEvent(m){ if(m.id!==seqCapId) return; if(m.state==='finished'){ api('GET','/sequencer/captures/'+seqCapId).then(s=>{ $('#seqCapInfo').textContent=s.collected+' jetons capturés'; if(s.collected>=2) api('POST','/sequencer/analyze',{capture_id:seqCapId}).then(renderAnalysis).catch(e=>toast(e.message,true)); else toast(s.message||'Aucun jeton',true); }); } else if(m.collected){ $('#seqCapInfo').textContent=m.collected+' jetons…'; } }
+function renderAnalysis(a){
+  const box=$('#seqAnalysis'); box.replaceChildren();
+  box.append(el('div',{class:'cards',style:'padding:0 0 10px'},
+    card(a.count,'jetons'), card(a.unique,'uniques'), card(a.effective_bits.toFixed(1),'bits effectifs'), card(a.max_bits.toFixed(1),'bits max'), card(a.charset_size,'caractères distincts'), card(a.common_length,'longueur')));
+  box.append(el('h3',{style:'border:0;padding:6px 0',text:'Entropie par position (bits)'}));
+  const perMax=Math.log2(Math.max(a.charset_size,2));
+  const chart=el('div',{style:'display:flex;align-items:flex-end;gap:2px;height:140px;border-bottom:1px solid var(--line);padding:4px 0'});
+  a.position_entropy.forEach((h,i)=>{ const pct=Math.max(2,100*h/Math.max(perMax,0.001)); chart.append(el('div',{title:'position '+(i+1)+' : '+h.toFixed(2)+' bits',style:`flex:1;min-width:3px;background:${h<perMax*0.5?'var(--bad)':h<perMax*0.8?'var(--warn)':'var(--ok)'};height:${pct}%`})); });
+  box.append(chart, el('div',{class:'muted',style:'font-size:11px;padding:4px 0',text:'Rouge : position prévisible · vert : proche du maximum ('+perMax.toFixed(1)+' bits/caractère)'}));
+  if(a.charset) box.append(el('p',{class:'muted'}, el('b',{text:'Alphabet observé : '}), a.charset));
+  for(const n of a.notes) box.append(el('p',{style:'background:var(--bg3);padding:6px 8px;border-radius:4px',text:'• '+n}));
+}
+function card(n,l){ return el('div',{class:'card',style:'min-width:90px;padding:8px 12px'}, el('div',{class:'n',style:'font-size:20px',text:n}), el('div',{class:'l',text:l})); }
+
+// ================================================================ RACE
+function raceService(){ return {host:$('#raceHost').value.trim(), port:parseInt($('#racePort').value,10)||($('#raceTls').checked?443:80), secure:$('#raceTls').checked}; }
+function sendToRace(service, bytes){ $('#raceHost').value=service.host; $('#racePort').value=service.port; $('#raceTls').checked=service.secure; $('#raceRequest').value=txt(bytes); show('race'); }
+$('#raceSend').onclick=async()=>{
+  const n=Math.min(256,Math.max(1,+$('#raceCount').value||1)); const item={service:raceService(),request:bytesToB64(te.encode($('#raceRequest').value))};
+  $('#raceSend').disabled=true; $('#raceInfo').textContent='Envoi de '+n+' requêtes…';
+  try{ const res=await api('POST','/race',{items:Array(n).fill(item),mode:$('#raceMode').value,fix_content_length:$('#raceFix').checked}); raceRows=res; renderRace(res); const codes=[...new Set(res.map(r=>r.status))]; $('#raceInfo').textContent=res.length+' réponses · statuts '+codes.join(', '); }catch(e){ $('#raceInfo').textContent=e.message; }
+  $('#raceSend').disabled=false;
+};
+function renderRace(res){
+  $('#raceResults thead').replaceChildren(el('tr',{},...['#','Statut','Longueur','ms','Ligne de statut'].map(c=>el('th',{text:c}))));
+  const counts={}; res.forEach(r=>counts[r.status]=(counts[r.status]||0)+1);
+  const tb=$('#raceResults tbody'); tb.replaceChildren(...res.sort((a,b)=>a.index-b.index).map(r=>{
+    const rare=counts[r.status]<res.length; const tr=el('tr',{class:rare&&!r.error?'hl-yellow':''}, el('td',{text:r.index}), el('td',{text:r.error?'err':r.status}), el('td',{text:r.length}), el('td',{text:r.elapsed_ms}), el('td',{text:r.error||r.status_line,title:r.error||''}));
+    tr.onclick=()=>{ $$('#raceResults tr.sel').forEach(x=>x.classList.remove('sel')); tr.classList.add('sel'); raceResp.set(r.response?b64ToBytes(r.response):null); };
+    return tr;
+  }));
+}
+
+// ================================================================ COLLABORATOR
+async function loadCollab(){
+  const r=await api('GET','/collab'); const c=r.config;
+  $('#collabEnabled').checked=c.enabled; $('#collabDomain').value=c.domain; $('#collabHttp').value=c.http_bind; $('#collabDns').value=c.dns_bind; $('#collabIp').value=c.answer_ip;
+  await loadInteractions(true);
+}
+$('#collabApply').onclick=async()=>{
+  const cfg={enabled:$('#collabEnabled').checked,domain:$('#collabDomain').value.trim(),http_bind:$('#collabHttp').value.trim(),dns_bind:$('#collabDns').value.trim(),answer_ip:$('#collabIp').value.trim()};
+  try{ await api('PUT','/collab/config',cfg); toast($('#collabEnabled').checked?'Collaborator démarré':'Collaborator arrêté'); }catch(e){ toast(e.message,true); }
+};
+$('#collabPayload').onclick=async()=>{ const p=await api('POST','/collab/payload'); $('#collabPayloadOut').value=p.http+(p.dns?'  (DNS: '+p.host+')':''); };
+$('#collabCopy').onclick=()=>{ const v=$('#collabPayloadOut').value.split('  ')[0]; if(v) copy(v); };
+$('#collabClear').onclick=async()=>{ await api('DELETE','/collab/interactions'); collabSeen=0; $('#collabTable tbody').replaceChildren(); $('#collabBadge').hidden=true; renderCollabInfo(0); };
+let collabSeen=0, collabItems=[];
+async function loadInteractions(reset){ if(reset){ collabSeen=0; collabItems=[]; $('#collabTable tbody').replaceChildren(); } const its=await api('GET','/collab/interactions?since='+collabSeen); for(const i of its) addInteraction(i); }
+function addInteraction(i){ collabSeen=Math.max(collabSeen,i.id); collabItems.push(i); const tb=$('#collabTable tbody'); const tr=el('tr',{}, el('td',{text:i.id}), el('td',{text:new Date(i.time).toLocaleTimeString()}), el('td',{text:i.kind.toUpperCase()}), el('td',{text:i.token}), el('td',{text:i.source}), el('td',{text:i.summary,title:i.summary})); tr.onclick=()=>{ $$('#collabTable tr.sel').forEach(x=>x.classList.remove('sel')); tr.classList.add('sel'); $('#collabDetail').replaceChildren(el('h2',{text:i.kind.toUpperCase()+' · '+i.token}), el('p',{}, el('b',{text:'Source : '}), i.source, ' — ', new Date(i.time).toLocaleString()), el('pre',{style:'white-space:pre-wrap;word-break:break-all;background:var(--bg3);padding:8px;border-radius:4px',text:i.detail})); }; tb.prepend(tr); renderCollabInfo(); }
+function renderCollabInfo(){ const n=collabItems.length; $('#collabInfo').textContent=n+' interaction(s)'; const b=$('#collabBadge'); b.hidden=!n; b.textContent=n; }
+function onCollabEvent(m){ if(m.config){ if($('#page-collaborator').classList.contains('active')) loadCollab(); return; } if(m.id){ addInteraction(m); } }
+
+// ================================================================ EXTENSIONS
+let extList=[], extSel=null;
+async function loadExtensions(){ extList=await api('GET','/extensions'); renderExtList(); if(extSel==null && extList.length) selectExt(extList[0].id); if(extSel!=null && !extList.find(e=>e.id===extSel)){ extSel=null; $('#extSource').value=''; $('#extName').value=''; } }
+function renderExtList(){ const box=$('#extList'); box.replaceChildren(); for(const e of extList){ const row=el('div',{class:'node'+(e.id===extSel?' sel':''),style:'display:flex;gap:6px;align-items:center;padding:4px 8px'}, el('input',{type:'checkbox',checked:e.enabled,onclick:async ev=>{ ev.stopPropagation(); await api('PUT','/extensions/'+e.id,{enabled:ev.target.checked}); e.enabled=ev.target.checked; }}), el('span',{class:'grow',text:e.name}), el('span',{text:'✕',style:'cursor:pointer;opacity:.6',onclick:async ev=>{ ev.stopPropagation(); if(confirm('Supprimer «'+e.name+'» ?')){ await api('DELETE','/extensions/'+e.id); if(extSel===e.id)extSel=null; loadExtensions(); } }})); row.onclick=()=>selectExt(e.id); box.append(row); } if(!extList.length) box.append(el('div',{class:'empty',text:'Aucune extension.'})); }
+function selectExt(id){ const e=extList.find(x=>x.id===id); if(!e)return; extSel=id; $('#extName').value=e.name; $('#extSource').value=e.source; $('#extEnabled').checked=e.enabled; $('#extMsg').textContent=''; $('#extHooks').textContent=''; renderExtList(); }
+$('#extNew').onclick=()=>{ extSel=null; $('#extName').value='Nouvelle extension'; $('#extSource').value=''; $('#extEnabled').checked=false; $('#extMsg').textContent=''; renderExtList(); };
+$('#extExample').onclick=async()=>{ $('#extSource').value=(await api('GET','/extensions/example')).source; };
+$('#extValidate').onclick=async()=>{ try{ const r=await api('POST','/extensions/validate',{source:$('#extSource').value}); $('#extMsg').textContent='✓ Compilation OK'; $('#extMsg').style.color='var(--ok)'; $('#extHooks').textContent='hooks : '+(r.hooks.join(', ')||'aucun'); }catch(e){ $('#extMsg').textContent=e.message; $('#extMsg').style.color='var(--bad)'; } };
+$('#extSave').onclick=async()=>{
+  const body={name:$('#extName').value,source:$('#extSource').value,enabled:$('#extEnabled').checked};
+  try{ if(extSel==null){ const r=await api('POST','/extensions',body); extSel=r.extension.id; $('#extHooks').textContent='hooks : '+(r.hooks.join(', ')||'aucun'); } else { const r=await api('PUT','/extensions/'+extSel,body); $('#extHooks').textContent='hooks : '+(r.hooks.join(', ')||'aucun'); } $('#extMsg').textContent='✓ Enregistrée'; $('#extMsg').style.color='var(--ok)'; await loadExtensions(); }catch(e){ $('#extMsg').textContent=e.message; $('#extMsg').style.color='var(--bad)'; }
+};
+
 // ---------------------------------------------------------------- boot
 function build(){
   interceptV = Viewer('Message intercepté',{editable:true});
   $('#interceptHost').append(interceptV.root);
-  histT = HistoryTable({table:$('#histTable'), msgs:$('#histMsgs'), filters:$('#histFilters'), defaultTools:['proxy'], cols:['id','host','method','path','params','edited','status','length','mime','ext','title','comment','ip','time']});
-  logT = HistoryTable({table:$('#logTable'), msgs:$('#logMsgs'), filters:$('#logFilters'), defaultTools:['proxy','repeater','scanner','crawler'], cols:['id','time','tool','method','host','path','status','length','mime','elapsed_ms']});
+  histT = HistoryTable({table:$('#histTable'), msgs:$('#histMsgs'), filters:$('#histFilters'), defaultTools:['proxy'], cols:['id','host','method','path','params','edited','status','length','mime','ext','title','protocol','comment','ip','time']});
+  logT = HistoryTable({table:$('#logTable'), msgs:$('#logMsgs'), filters:$('#logFilters'), defaultTools:['proxy','repeater','scanner','crawler','intruder'], cols:['id','time','tool','method','host','path','status','length','mime','protocol','elapsed_ms']});
   logT.filter.hideStatic=false; $$('#logFilters input[type=checkbox]')[1].checked=false;
-  targetT = HistoryTable({table:$('#targetTable'), msgs:$('#targetMsgs'), filters:null, defaultTools:['proxy','repeater','scanner','crawler'], cols:['id','method','path','params','status','length','mime','title']});
+  targetT = HistoryTable({table:$('#targetTable'), msgs:$('#targetMsgs'), filters:null, defaultTools:['proxy','repeater','scanner','crawler','intruder'], cols:['id','method','path','params','status','length','mime','title']});
   targetT.filter.hideStatic=false;
   repReq = Viewer('Requête',{editable:true}); repResp = Viewer('Réponse',{response:true});
   $('#repMsgs').append(repReq.root, repResp.root);
+  intReq = Viewer('Requête',{response:false}); intResp = Viewer('Réponse',{response:true});
+  $('#intMsgs').append(intReq.root, intResp.root);
+  raceResp = Viewer('Réponse',{response:true});
+  $('#raceMsgs').append(raceResp.root);
+  buildIntruderSets();
 }
 async function boot(){
   if (!TOKEN){ showLogin(); return; }
-  try { await loadAll(); await initDecoder(); connectEvents(); }
+  try { await loadAll(); await initDecoder(); await loadInteractions(true).catch(()=>{}); connectEvents(); }
   catch(e){ toast(e.message, true); }
 }
 build(); boot();

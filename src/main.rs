@@ -4,14 +4,20 @@
 mod api;
 mod ca;
 mod client;
+mod collaborator;
 mod comparer;
 mod decoder;
+mod extensions;
+mod h2proxy;
 mod http;
+mod intruder;
 mod proxy;
+mod race;
 mod report;
 mod rules;
 mod scanner;
 mod scope;
+mod sequencer;
 mod state;
 
 use anyhow::{Context, Result};

@@ -95,9 +95,11 @@ impl CertificateAuthority {
     }
 
     /// A TLS server configuration presenting a certificate for `host`.
-    pub fn server_config(&self, host: &str) -> Result<Arc<ServerConfig>> {
+    /// `http2` advertises the `h2` ALPN protocol alongside HTTP/1.1.
+    pub fn server_config(&self, host: &str, http2: bool) -> Result<Arc<ServerConfig>> {
         let host = host.to_ascii_lowercase();
-        if let Some(c) = self.cache.lock().unwrap().get(&host) {
+        let cache_key = format!("{}|{}", host, http2 as u8);
+        if let Some(c) = self.cache.lock().unwrap().get(&cache_key) {
             return Ok(c.clone());
         }
         let mut params = CertificateParams::default();
@@ -129,10 +131,14 @@ impl CertificateAuthority {
             .with_safe_default_protocol_versions()?
             .with_no_client_auth()
             .with_single_cert(chain, key)?;
-        // The listener speaks HTTP/1.1 only, like the original.
-        cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+        // Offer h2 first when enabled, so an h2-capable browser negotiates it.
+        cfg.alpn_protocols = if http2 {
+            vec![b"h2".to_vec(), b"http/1.1".to_vec()]
+        } else {
+            vec![b"http/1.1".to_vec()]
+        };
         let cfg = Arc::new(cfg);
-        self.cache.lock().unwrap().insert(host, cfg.clone());
+        self.cache.lock().unwrap().insert(cache_key, cfg.clone());
         Ok(cfg)
     }
 }
@@ -150,11 +156,11 @@ mod tests {
     fn creates_then_reloads() {
         let dir = tempfile::tempdir().unwrap();
         let a = CertificateAuthority::load_or_create(dir.path()).unwrap();
-        a.server_config("example.com").unwrap();
-        a.server_config("127.0.0.1").unwrap();
+        a.server_config("example.com", true).unwrap();
+        a.server_config("127.0.0.1", false).unwrap();
         let pem = a.ca_pem().to_string();
         let b = CertificateAuthority::load_or_create(dir.path()).unwrap();
         assert_eq!(pem, b.ca_pem());
-        b.server_config("example.com").unwrap();
+        b.server_config("example.com", true).unwrap();
     }
 }

@@ -420,6 +420,7 @@ mod tests {
             comment: String::new(),
             highlight: None,
             error: None,
+            protocol: None,
         }
     }
 

@@ -34,6 +34,10 @@ futures = "0.3"
 tokio-stream = { version = "0.1", features = ["sync"] }
 url = "2"
 dirs = "5"
+h2 = "0.4"
+http = "1"
+bytes = "1"
+rhai = { version = "1", default-features = false, features = ["std", "sync"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -68,6 +68,9 @@ pub struct Entry {
     pub highlight: Option<String>,
     #[serde(default)]
     pub error: Option<String>,
+    /// Application protocol, e.g. "HTTP/2"; absent means HTTP/1.x.
+    #[serde(default)]
+    pub protocol: Option<String>,
 }
 
 /// One row of the history table (no bodies).
@@ -93,6 +96,7 @@ pub struct EntrySummary {
     pub highlight: Option<String>,
     pub in_scope: bool,
     pub error: Option<String>,
+    pub protocol: Option<String>,
 }
 
 impl Entry {
@@ -141,6 +145,7 @@ impl Entry {
             comment: self.comment.clone(),
             highlight: self.highlight.clone(),
             error: self.error.clone(),
+            protocol: self.protocol.clone(),
         }
     }
 }
@@ -192,6 +197,13 @@ pub struct Config {
     /// Drop out-of-scope traffic from the history.
     pub history_in_scope_only: bool,
     pub timeout_secs: u64,
+    /// Advertise HTTP/2 (ALPN h2) to the browser and intercept it.
+    #[serde(default = "default_true")]
+    pub http2: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for Config {
@@ -207,6 +219,7 @@ impl Default for Config {
             passive_scan: true,
             history_in_scope_only: false,
             timeout_secs: 30,
+            http2: true,
         }
     }
 }
@@ -266,6 +279,10 @@ pub struct Project {
     pub repeater: Vec<RepeaterTab>,
     #[serde(default)]
     pub comparer: Vec<ComparerItem>,
+    #[serde(default)]
+    pub extensions: Vec<crate::extensions::Extension>,
+    #[serde(default)]
+    pub collab: Option<crate::collaborator::CollabConfig>,
 }
 
 pub struct App {
@@ -278,6 +295,10 @@ pub struct App {
     pub comparer: RwLock<Vec<ComparerItem>>,
     pub pending: Mutex<Vec<Pending>>,
     pub scans: RwLock<HashMap<u64, crate::scanner::ScanStatus>>,
+    pub attacks: RwLock<HashMap<u64, crate::intruder::Attack>>,
+    pub captures: RwLock<HashMap<u64, crate::sequencer::CaptureStatus>>,
+    pub collab: Arc<crate::collaborator::Collaborator>,
+    pub extensions: RwLock<Vec<crate::extensions::Extension>>,
     pub events: broadcast::Sender<String>,
     pub api_token: String,
     pub project_path: RwLock<Option<PathBuf>>,
@@ -287,7 +308,7 @@ pub struct App {
 impl App {
     pub fn new(ca: CertificateAuthority, data_dir: PathBuf, api_token: String) -> Arc<App> {
         let (tx, _) = broadcast::channel(4096);
-        Arc::new(App {
+        let app = Arc::new(App {
             ca,
             data_dir,
             config: RwLock::new(Config::default()),
@@ -297,11 +318,17 @@ impl App {
             comparer: RwLock::new(Vec::new()),
             pending: Mutex::new(Vec::new()),
             scans: RwLock::new(HashMap::new()),
+            attacks: RwLock::new(HashMap::new()),
+            captures: RwLock::new(HashMap::new()),
+            collab: Arc::new(crate::collaborator::Collaborator::new()),
+            extensions: RwLock::new(Vec::new()),
             events: tx,
             api_token,
             project_path: RwLock::new(None),
             ids: AtomicU64::new(1),
-        })
+        });
+        app.collab.set_events(app.events.clone());
+        app
     }
 
     pub fn next_id(&self) -> u64 {
@@ -337,6 +364,12 @@ impl App {
             let found = crate::scanner::passive::check(&e);
             for issue in found {
                 self.add_issue(issue, Some(id));
+            }
+            let exts = self.extensions.read().unwrap().clone();
+            if exts.iter().any(|x| x.enabled) {
+                for issue in crate::extensions::run_passive(&exts, &e) {
+                    self.add_issue(issue, Some(id));
+                }
             }
         }
         self.entries.write().unwrap().push(e);
@@ -384,6 +417,8 @@ impl App {
             config: Some(self.config.read().unwrap().clone()),
             repeater: self.repeater.read().unwrap().clone(),
             comparer: self.comparer.read().unwrap().clone(),
+            extensions: self.extensions.read().unwrap().clone(),
+            collab: Some(self.collab.config.read().unwrap().clone()),
         }
     }
 
@@ -422,6 +457,14 @@ impl App {
         }
         *self.repeater.write().unwrap() = p.repeater;
         *self.comparer.write().unwrap() = p.comparer;
+        *self.extensions.write().unwrap() = p.extensions;
+        if let Some(c) = p.collab {
+            // never auto-start the OOB servers on load
+            *self.collab.config.write().unwrap() = crate::collaborator::CollabConfig {
+                enabled: false,
+                ..c
+            };
+        }
         *self.project_path.write().unwrap() = Some(path.to_path_buf());
         self.emit("reload", serde_json::json!({}));
         Ok(())

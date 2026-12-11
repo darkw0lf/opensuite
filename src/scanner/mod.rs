@@ -367,6 +367,7 @@ async fn run(app: Arc<App>, id: u64, svc: Service, req: ScanRequest) -> anyhow::
                     comment: String::new(),
                     highlight: None,
                     error: None,
+                    protocol: None,
                 });
                 push_audit(s.clone(), raw, &mut to_audit);
                 let m = Msg::new(&resp);

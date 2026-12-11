@@ -243,6 +243,7 @@ impl Auditor {
                 comment: String::new(),
                 highlight: None,
                 error: None,
+                protocol: None,
             },
             body,
             status,

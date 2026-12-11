@@ -16,7 +16,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use base64::Engine;
 use futures::Stream;
@@ -91,6 +91,36 @@ pub fn router(ctx: Ctx) -> Router {
         .route("/scans", get(scans).post(scan_start))
         .route("/scans/audit", post(scan_audit))
         .route("/scans/:id/cancel", post(scan_cancel))
+        .route("/intruder/start", post(intruder_start))
+        .route("/intruder/attacks", get(intruder_list))
+        .route(
+            "/intruder/attacks/:id",
+            get(intruder_get).delete(intruder_delete),
+        )
+        .route("/intruder/attacks/:id/cancel", post(intruder_cancel))
+        .route("/intruder/attacks/:id/result/:idx", get(intruder_result))
+        .route(
+            "/intruder/attacks/:id/result/:idx/send",
+            post(intruder_send),
+        )
+        .route("/sequencer/capture", post(seq_capture))
+        .route(
+            "/sequencer/captures/:id",
+            get(seq_capture_get).delete(seq_capture_delete),
+        )
+        .route("/sequencer/analyze", post(seq_analyze))
+        .route("/collab", get(collab_get))
+        .route("/collab/config", put(collab_config))
+        .route("/collab/payload", post(collab_payload))
+        .route(
+            "/collab/interactions",
+            get(collab_interactions).delete(collab_clear),
+        )
+        .route("/race", post(race_run))
+        .route("/extensions", get(ext_list).post(ext_add))
+        .route("/extensions/:id", put(ext_update).delete(ext_delete))
+        .route("/extensions/validate", post(ext_validate))
+        .route("/extensions/example", get(ext_example))
         .route("/scope/add", post(scope_add))
         .route("/project/save", post(project_save))
         .route("/project/load", post(project_load))
@@ -474,6 +504,7 @@ async fn rep_send(State(ctx): State<Ctx>, Json(s): Json<Send>) -> ApiResult {
         comment: String::new(),
         highlight: None,
         error: err.clone(),
+        protocol: None,
     });
     if let Some(id) = s.tab {
         if let Some(t) = ctx
@@ -843,4 +874,293 @@ async fn events(
         })
     });
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+}
+
+// ---------------------------------------------------------------- intruder
+
+async fn intruder_start(
+    State(ctx): State<Ctx>,
+    Json(cfg): Json<crate::intruder::AttackConfig>,
+) -> ApiResult {
+    let id = crate::intruder::start(ctx.app.clone(), cfg)?;
+    Ok(Json(json!({ "id": id })).into_response())
+}
+
+async fn intruder_list(State(ctx): State<Ctx>) -> Json<Value> {
+    let a = ctx.app.attacks.read().unwrap();
+    let mut v: Vec<Value> = a
+        .values()
+        .map(|at| {
+            json!({
+                "id": at.id, "name": at.name, "attack_type": at.attack_type,
+                "created": at.created, "state": at.state, "total": at.total,
+                "done": at.done, "origin": at.service.origin(), "message": at.message,
+                "results": at.results.len(),
+            })
+        })
+        .collect();
+    v.sort_by_key(|x| std::cmp::Reverse(x["id"].as_u64().unwrap_or(0)));
+    Json(json!(v))
+}
+
+async fn intruder_get(State(ctx): State<Ctx>, Path(id): Path<u64>) -> ApiResult {
+    let a = ctx.app.attacks.read().unwrap();
+    let at = a.get(&id).ok_or_else(|| not_found("attaque"))?;
+    Ok(Json(serde_json::to_value(at).unwrap_or_default()).into_response())
+}
+
+async fn intruder_result(State(ctx): State<Ctx>, Path((id, idx)): Path<(u64, usize)>) -> ApiResult {
+    let a = ctx.app.attacks.read().unwrap();
+    let at = a.get(&id).ok_or_else(|| not_found("attaque"))?;
+    let r = at
+        .results
+        .iter()
+        .find(|r| r.index == idx)
+        .ok_or_else(|| not_found("résultat"))?;
+    Ok(Json(json!({
+        "service": at.service,
+        "request": b64e(&r.request),
+        "response": if r.response.is_empty() { Value::Null } else { Value::String(b64e(&r.response)) },
+        "response_body_decoded": if r.response.is_empty() { Value::Null } else { Value::String(b64e(&http::decoded_body(&r.response))) },
+    }))
+    .into_response())
+}
+
+/// Copies one attack result into the history so it can be sent to the repeater.
+async fn intruder_send(State(ctx): State<Ctx>, Path((id, idx)): Path<(u64, usize)>) -> ApiResult {
+    let entry = {
+        let a = ctx.app.attacks.read().unwrap();
+        let at = a.get(&id).ok_or_else(|| not_found("attaque"))?;
+        let r = at
+            .results
+            .iter()
+            .find(|r| r.index == idx)
+            .ok_or_else(|| not_found("résultat"))?;
+        crate::intruder::result_to_entry(at, r)
+    };
+    let entry_id = ctx.app.record(entry);
+    Ok(Json(json!({ "entry": entry_id })).into_response())
+}
+
+async fn intruder_cancel(State(ctx): State<Ctx>, Path(id): Path<u64>) -> Json<Value> {
+    if let Some(a) = ctx.app.attacks.read().unwrap().get(&id) {
+        a.cancel.store(true, Ordering::Relaxed);
+    }
+    Json(json!({ "ok": true }))
+}
+
+async fn intruder_delete(State(ctx): State<Ctx>, Path(id): Path<u64>) -> Json<Value> {
+    ctx.app.attacks.write().unwrap().remove(&id);
+    Json(json!({ "ok": true }))
+}
+
+// ---------------------------------------------------------------- sequencer
+
+async fn seq_capture(
+    State(ctx): State<Ctx>,
+    Json(req): Json<crate::sequencer::CaptureRequest>,
+) -> ApiResult {
+    let id = crate::sequencer::capture(ctx.app.clone(), req)?;
+    Ok(Json(json!({ "id": id })).into_response())
+}
+
+async fn seq_capture_get(State(ctx): State<Ctx>, Path(id): Path<u64>) -> ApiResult {
+    let c = ctx.app.captures.read().unwrap();
+    let s = c.get(&id).ok_or_else(|| not_found("capture"))?;
+    Ok(Json(serde_json::to_value(s).unwrap_or_default()).into_response())
+}
+
+async fn seq_capture_delete(State(ctx): State<Ctx>, Path(id): Path<u64>) -> Json<Value> {
+    ctx.app.captures.write().unwrap().remove(&id);
+    Json(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct AnalyzeReq {
+    #[serde(default)]
+    tokens: Vec<String>,
+    capture_id: Option<u64>,
+}
+
+async fn seq_analyze(State(ctx): State<Ctx>, Json(a): Json<AnalyzeReq>) -> ApiResult {
+    let tokens = if let Some(id) = a.capture_id {
+        ctx.app
+            .captures
+            .read()
+            .unwrap()
+            .get(&id)
+            .map(|c| c.tokens.clone())
+            .ok_or_else(|| not_found("capture"))?
+    } else {
+        a.tokens
+    };
+    if tokens.len() < 2 {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "il faut au moins deux jetons".into(),
+        ));
+    }
+    Ok(
+        Json(serde_json::to_value(crate::sequencer::analyze(&tokens)).unwrap_or_default())
+            .into_response(),
+    )
+}
+
+// ---------------------------------------------------------------- collaborator
+
+async fn collab_get(State(ctx): State<Ctx>) -> Json<Value> {
+    let c = ctx.app.collab.config.read().unwrap().clone();
+    Json(json!({
+        "config": c,
+        "interactions": ctx.app.collab.interactions.read().unwrap().len(),
+    }))
+}
+
+async fn collab_config(
+    State(ctx): State<Ctx>,
+    Json(c): Json<crate::collaborator::CollabConfig>,
+) -> ApiResult {
+    *ctx.app.collab.config.write().unwrap() = c;
+    ctx.app
+        .collab
+        .restart()
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.to_string()))?;
+    ctx.app.emit("collab", json!({ "config": true }));
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
+async fn collab_payload(State(ctx): State<Ctx>) -> Json<Value> {
+    Json(ctx.app.collab.payload())
+}
+
+#[derive(Deserialize)]
+struct Since2 {
+    #[serde(default)]
+    since: u64,
+    token: Option<String>,
+}
+
+async fn collab_interactions(State(ctx): State<Ctx>, Query(q): Query<Since2>) -> Json<Value> {
+    let its = ctx.app.collab.interactions.read().unwrap();
+    let v: Vec<_> = its
+        .iter()
+        .filter(|i| i.id > q.since)
+        .filter(|i| {
+            q.token
+                .as_ref()
+                .map(|t| t.is_empty() || &i.token == t)
+                .unwrap_or(true)
+        })
+        .cloned()
+        .collect();
+    Json(json!(v))
+}
+
+async fn collab_clear(State(ctx): State<Ctx>) -> Json<Value> {
+    ctx.app.collab.interactions.write().unwrap().clear();
+    Json(json!({ "ok": true }))
+}
+
+// ---------------------------------------------------------------- race
+
+async fn race_run(State(ctx): State<Ctx>, Json(req): Json<crate::race::RaceRequest>) -> ApiResult {
+    let timeout = Duration::from_secs(ctx.app.config.read().unwrap().timeout_secs);
+    let results = crate::race::run(req, timeout).await?;
+    Ok(Json(json!(results)).into_response())
+}
+
+// ---------------------------------------------------------------- extensions
+
+async fn ext_list(State(ctx): State<Ctx>) -> Json<Value> {
+    Json(json!(*ctx.app.extensions.read().unwrap()))
+}
+
+#[derive(Deserialize)]
+struct ExtNew {
+    name: String,
+    source: String,
+    #[serde(default)]
+    enabled: bool,
+}
+
+async fn ext_add(State(ctx): State<Ctx>, Json(n): Json<ExtNew>) -> ApiResult {
+    let hooks = crate::extensions::validate(&n.source).map_err(|e| {
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            format!("erreur de compilation : {e}"),
+        )
+    })?;
+    let id = ctx.app.next_id();
+    let ext = crate::extensions::Extension {
+        id,
+        name: n.name,
+        enabled: n.enabled,
+        source: n.source,
+    };
+    ctx.app.extensions.write().unwrap().push(ext.clone());
+    ctx.app.emit("extensions", json!({}));
+    Ok(Json(json!({ "extension": ext, "hooks": hooks })).into_response())
+}
+
+#[derive(Deserialize)]
+struct ExtPatch {
+    name: Option<String>,
+    source: Option<String>,
+    enabled: Option<bool>,
+}
+
+async fn ext_update(
+    State(ctx): State<Ctx>,
+    Path(id): Path<u64>,
+    Json(p): Json<ExtPatch>,
+) -> ApiResult {
+    let mut hooks = Vec::new();
+    if let Some(src) = &p.source {
+        hooks = crate::extensions::validate(src).map_err(|e| {
+            ApiError(
+                StatusCode::BAD_REQUEST,
+                format!("erreur de compilation : {e}"),
+            )
+        })?;
+    }
+    {
+        let mut exts = ctx.app.extensions.write().unwrap();
+        let e = exts
+            .iter_mut()
+            .find(|e| e.id == id)
+            .ok_or_else(|| not_found("extension"))?;
+        if let Some(n) = p.name {
+            e.name = n;
+        }
+        if let Some(s) = p.source {
+            e.source = s;
+        }
+        if let Some(en) = p.enabled {
+            e.enabled = en;
+        }
+    }
+    ctx.app.emit("extensions", json!({}));
+    Ok(Json(json!({ "ok": true, "hooks": hooks })).into_response())
+}
+
+async fn ext_delete(State(ctx): State<Ctx>, Path(id): Path<u64>) -> Json<Value> {
+    ctx.app.extensions.write().unwrap().retain(|e| e.id != id);
+    ctx.app.emit("extensions", json!({}));
+    Json(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct ExtSource {
+    source: String,
+}
+
+async fn ext_validate(Json(s): Json<ExtSource>) -> ApiResult {
+    match crate::extensions::validate(&s.source) {
+        Ok(hooks) => Ok(Json(json!({ "ok": true, "hooks": hooks })).into_response()),
+        Err(e) => Err(ApiError(StatusCode::BAD_REQUEST, e)),
+    }
+}
+
+async fn ext_example() -> Json<Value> {
+    Json(json!({ "source": crate::extensions::EXAMPLE }))
 }

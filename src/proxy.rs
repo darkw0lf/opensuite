@@ -82,17 +82,23 @@ async fn handle_client(app: Arc<App>, sock: TcpStream, listen: SocketAddr) -> Re
             let start = LazyConfigAcceptor::new(rustls::server::Acceptor::default(), tcp).await?;
             let sni = start.client_hello().server_name().map(|s| s.to_string());
             let name = sni.unwrap_or_else(|| host.clone());
-            let cfg = app.ca.server_config(&name)?;
+            let http2 = app.config.read().unwrap().http2;
+            let cfg = app.ca.server_config(&name, http2)?;
             let tls = start.into_stream(cfg).await?;
+            let is_h2 = tls.get_ref().1.alpn_protocol() == Some(b"h2");
             let svc = Service::new(name, port, true);
-            serve(
-                app,
-                BufReader::new(Box::new(tls) as Box<dyn Stream>),
-                Some(svc),
-                None,
-                listen,
-            )
-            .await
+            if is_h2 {
+                crate::h2proxy::serve(app, Box::new(tls) as Box<dyn Stream>, svc).await
+            } else {
+                serve(
+                    app,
+                    BufReader::new(Box::new(tls) as Box<dyn Stream>),
+                    Some(svc),
+                    None,
+                    listen,
+                )
+                .await
+            }
         } else {
             let svc = Service::new(host, port, false);
             serve(
@@ -189,7 +195,7 @@ async fn serve(
             return websocket(app, conn, svc, raw).await;
         }
 
-        let resp = exchange(&app, &svc, raw).await;
+        let resp = exchange(&app, &svc, raw, None).await;
         conn.get_mut().write_all(&resp).await?;
         conn.get_mut().flush().await?;
         if req_close || wants_close(&resp) {
@@ -301,17 +307,23 @@ async fn hold(
 }
 
 /// Runs one request through rules, interception and upstream, records it, and
-/// returns what goes back to the browser.
-pub async fn exchange(app: &Arc<App>, svc: &Service, raw: Vec<u8>) -> Vec<u8> {
-    let (mr, intercept_req, timeout) = {
+/// returns what goes back to the browser. `proto` tags the history entry
+/// (e.g. "HTTP/2"); `None` means HTTP/1.x.
+pub async fn exchange(app: &Arc<App>, svc: &Service, raw: Vec<u8>, proto: Option<&str>) -> Vec<u8> {
+    let (mr, exts, intercept_req, timeout) = {
         let c = app.config.read().unwrap();
         (
             c.match_replace.clone(),
+            app.extensions.read().unwrap().clone(),
             c.intercept_requests,
             Duration::from_secs(c.timeout_secs),
         )
     };
+    let proto = proto.map(|s| s.to_string());
     let mut request = rules::apply_all(&mr, &prepare_request(&raw), true);
+    if exts.iter().any(|e| e.enabled) {
+        request = crate::extensions::apply_request(&exts, request);
+    }
     let mut intercepted = false;
     let mut edited = false;
     let mut force_resp = false;
@@ -375,11 +387,15 @@ pub async fn exchange(app: &Arc<App>, svc: &Service, raw: Vec<u8>) -> Vec<u8> {
                 comment: String::new(),
                 highlight: None,
                 error: Some(msg),
+                protocol: proto.clone(),
             });
             return resp;
         }
     };
     response = rules::apply_all(&mr, &response, false);
+    if exts.iter().any(|e| e.enabled) {
+        response = crate::extensions::apply_response(&exts, response);
+    }
 
     let intercept_resp = {
         let c = app.config.read().unwrap();
@@ -430,6 +446,7 @@ pub async fn exchange(app: &Arc<App>, svc: &Service, raw: Vec<u8>) -> Vec<u8> {
         comment: String::new(),
         highlight: None,
         error,
+        protocol: proto,
     });
     response
 }
@@ -468,6 +485,7 @@ async fn websocket(
         },
         highlight: None,
         error: None,
+        protocol: None,
     });
     if status == 101 {
         tokio::io::copy_bidirectional(&mut conn, &mut up).await.ok();
