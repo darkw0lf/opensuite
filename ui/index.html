@@ -331,7 +331,7 @@ tr.hl-red td{background:#4a2224}tr.hl-orange td{background:#4a3520}tr.hl-yellow 
     Cible <input id="raceHost" style="width:150px"><input id="racePort" style="width:64px"><label><input type="checkbox" id="raceTls"> HTTPS</label>
     <span class="sep"></span>
     Requêtes <input type="number" id="raceCount" value="20" min="1" max="256" style="width:80px">
-    Mode <select id="raceMode"><option value="lastbyte">Synchronisation dernier octet</option><option value="parallel">Parallèle</option></select>
+    Mode <select id="raceMode"><option value="singlepacket">Single-packet (HTTP/2)</option><option value="lastbyte">Synchronisation dernier octet (HTTP/1.1)</option><option value="parallel">Parallèle</option></select>
     <label><input type="checkbox" id="raceFix" checked> MàJ Content-Length</label>
     <button class="primary" id="raceSend">Envoyer le lot</button>
     <span class="grow"></span><span class="muted" id="raceInfo"></span>

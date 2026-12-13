@@ -68,8 +68,57 @@ fn tls_config() -> Arc<ClientConfig> {
     .clone()
 }
 
+/// Like `tls_config` but with a caller-chosen ALPN list, e.g. `["h2"]`.
+/// Not cached: a few connections a session, and the ALPN varies.
+fn tls_config_alpn(alpn: &[&[u8]]) -> Arc<ClientConfig> {
+    let provider = Arc::new(ring_provider());
+    let mut cfg = ClientConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()
+        .expect("protocol versions")
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(AcceptAny(provider)))
+        .with_no_client_auth();
+    cfg.alpn_protocols = alpn.iter().map(|a| a.to_vec()).collect();
+    Arc::new(cfg)
+}
+
 pub trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
+
+/// Opens a connection negotiating a specific ALPN protocol over TLS. For a
+/// cleartext service the TCP stream is returned as-is (HTTP/2 over cleartext
+/// then relies on the client's prior-knowledge preface). Returns the stream and
+/// the ALPN the server actually selected (empty for cleartext).
+pub async fn connect_alpn(
+    svc: &Service,
+    timeout: Duration,
+    alpn: &[&[u8]],
+) -> Result<(Box<dyn Stream>, Vec<u8>)> {
+    let tcp = tokio::time::timeout(timeout, TcpStream::connect((svc.host.as_str(), svc.port)))
+        .await
+        .map_err(|_| anyhow!("délai dépassé en se connectant à {}:{}", svc.host, svc.port))?
+        .with_context(|| format!("connexion à {}:{} impossible", svc.host, svc.port))?;
+    tcp.set_nodelay(true).ok();
+    if !svc.secure {
+        return Ok((Box::new(tcp), Vec::new()));
+    }
+    let name = ServerName::try_from(svc.host.clone())
+        .map_err(|_| anyhow!("nom d'hôte invalide pour TLS"))?;
+    let tls = tokio::time::timeout(
+        timeout,
+        TlsConnector::from(tls_config_alpn(alpn)).connect(name, tcp),
+    )
+    .await
+    .map_err(|_| anyhow!("délai dépassé pendant la négociation TLS"))?
+    .context("négociation TLS échouée")?;
+    let selected = tls
+        .get_ref()
+        .1
+        .alpn_protocol()
+        .map(|p| p.to_vec())
+        .unwrap_or_default();
+    Ok((Box::new(tls), selected))
+}
 
 /// Opens a TCP (and TLS when the service is secure) connection.
 pub async fn connect(

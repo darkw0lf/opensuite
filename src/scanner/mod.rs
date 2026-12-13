@@ -6,7 +6,7 @@ pub mod passive;
 
 use crate::client;
 use crate::http::{self, Msg, Service};
-use crate::state::{App, Entry};
+use crate::state::{App, Entry, Issue, Severity};
 use futures::StreamExt;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -446,6 +446,63 @@ async fn run(app: Arc<App>, id: u64, svc: Service, req: ScanRequest) -> anyhow::
     .collect::<Vec<_>>()
     .await;
     Ok(())
+}
+
+/// Watches the Collaborator for out-of-band callbacks and turns any that match a
+/// planted probe into an issue. Runs for the life of the process (UI mode) or
+/// for the duration of a headless scan plus a grace period.
+pub fn spawn_oob_correlator(app: Arc<App>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut last: u64 = 0;
+        loop {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            let news: Vec<_> = {
+                let its = app.collab.interactions.read().unwrap();
+                its.iter().filter(|i| i.id > last).cloned().collect()
+            };
+            if let Some(m) = news.iter().map(|i| i.id).max() {
+                last = m;
+            }
+            for it in news {
+                let probe = app.collab.probes.write().unwrap().remove(&it.token);
+                let Some(pr) = probe else { continue };
+                let kind = if it.kind == "dns" { "DNS" } else { "HTTP" };
+                app.add_issue(
+                    Issue {
+                        id: 0,
+                        time: chrono::Utc::now(),
+                        name: "Interaction hors-bande (SSRF / injection aveugle)".into(),
+                        severity: Severity::High,
+                        confidence: "Firm".into(),
+                        origin: pr.origin,
+                        path: pr.path,
+                        parameter: Some(pr.vector.clone()),
+                        detail: format!(
+                            "Une charge contenant l'adresse du Collaborator a été placée dans {}. \
+                             Le serveur cible a ensuite déclenché une interaction {kind} sortante vers cette adresse \
+                             (depuis {}), ce qui prouve que l'entrée est utilisée pour lancer une requête réseau.",
+                            pr.vector, it.source
+                        ),
+                        evidence: Some(format!("{} — {}", it.kind, it.summary)),
+                        background:
+                            "Une interaction hors-bande révèle une SSRF ou une injection aveugle : \
+                             l'application contacte un hôte fourni par l'attaquant. Cela permet d'atteindre \
+                             des services internes, les métadonnées cloud, ou d'exfiltrer des données via DNS."
+                                .into(),
+                        remediation:
+                            "Interdire les requêtes réseau vers des hôtes fournis par l'utilisateur \
+                             (liste blanche de domaines/IP), bloquer les plages internes et les adresses \
+                             de métadonnées, et désactiver la résolution d'entités externes (XXE)."
+                                .into(),
+                        kind: "active".into(),
+                        entry: None,
+                        cwe: Some(918),
+                    },
+                    None,
+                );
+            }
+        }
+    })
 }
 
 /// Audits a single request (from the history or the repeater), in the background.

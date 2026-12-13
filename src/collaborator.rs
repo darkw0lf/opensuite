@@ -11,12 +11,23 @@
 //! works for anything that can reach the bind address.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::task::JoinHandle;
+
+/// A payload planted during an active scan, awaiting an out-of-band callback.
+/// When an interaction with the matching token arrives, the correlator turns it
+/// into an issue.
+#[derive(Clone, Debug)]
+pub struct Probe {
+    pub origin: String,
+    pub path: String,
+    pub vector: String,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CollabConfig {
@@ -58,6 +69,8 @@ pub struct Interaction {
 pub struct Collaborator {
     pub config: RwLock<CollabConfig>,
     pub interactions: RwLock<Vec<Interaction>>,
+    /// token -> probe awaiting an out-of-band callback (SSRF checks).
+    pub probes: RwLock<HashMap<String, Probe>>,
     ids: AtomicU64,
     handles: Mutex<Vec<JoinHandle<()>>>,
     /// Broadcast handle so a new interaction can notify the UI.
@@ -84,10 +97,21 @@ impl Collaborator {
         Collaborator {
             config: RwLock::new(CollabConfig::default()),
             interactions: RwLock::new(Vec::new()),
+            probes: RwLock::new(HashMap::new()),
             ids: AtomicU64::new(1),
             handles: Mutex::new(Vec::new()),
             events: Mutex::new(None),
         }
+    }
+
+    /// Registers a planted payload so a later callback can be attributed.
+    pub fn register_probe(&self, token: String, probe: Probe) {
+        // keep the table from growing without bound during a long scan
+        let mut probes = self.probes.write().unwrap();
+        if probes.len() > 5000 {
+            probes.clear();
+        }
+        probes.insert(token, probe);
     }
 
     pub fn set_events(&self, tx: tokio::sync::broadcast::Sender<String>) {
@@ -269,8 +293,29 @@ fn parse_dns_question(pkt: &[u8]) -> Option<(String, u16)> {
     Some((labels.join("."), qtype))
 }
 
-/// Builds a DNS response echoing the question, optionally with one A answer.
-fn build_dns_response(query: &[u8], answer_ip: Option<std::net::Ipv4Addr>) -> Vec<u8> {
+/// Encodes a domain name into DNS wire labels, terminated by a zero byte.
+fn encode_name(name: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(name.len() + 2);
+    for label in name.split('.').filter(|l| !l.is_empty()) {
+        let bytes = label.as_bytes();
+        out.push(bytes.len().min(63) as u8);
+        out.extend_from_slice(&bytes[..bytes.len().min(63)]);
+    }
+    out.push(0);
+    out
+}
+
+/// Builds an authoritative DNS response. Answers A/ANY with `answer_ip`, SOA
+/// with a minimal record for `apex` (so real resolvers can negative-cache and
+/// proceed), and anything else with an empty NOERROR — every query is still
+/// logged by the caller. A real resolver sending EDNS(0) is tolerated: its OPT
+/// record sits in the additional section, which we simply do not echo.
+fn build_dns_response(
+    query: &[u8],
+    qtype: u16,
+    apex: &str,
+    answer_ip: Option<std::net::Ipv4Addr>,
+) -> Vec<u8> {
     // question section ends where the name terminates + 4 bytes (qtype+qclass)
     let mut i = 12;
     while i < query.len() && query[i] != 0 {
@@ -278,23 +323,50 @@ fn build_dns_response(query: &[u8], answer_ip: Option<std::net::Ipv4Addr>) -> Ve
         i += 1 + len;
     }
     let q_end = (i + 5).min(query.len()); // null byte + qtype(2) + qclass(2)
-    let mut out = Vec::with_capacity(q_end + 16);
+    let mut out = Vec::with_capacity(q_end + 48);
     out.extend_from_slice(&query[..q_end]);
-    // header flags: QR=1, AA=1, RD copied, RA=0
+    // header flags: QR=1, AA=1, RD copied, RA=0; truncate counts to this question
     out[2] = 0x84 | (query.get(2).copied().unwrap_or(0) & 0x01);
     out[3] = 0x00;
-    let answers = if answer_ip.is_some() { 1u16 } else { 0 };
-    out[6..8].copy_from_slice(&answers.to_be_bytes());
+    out[4..6].copy_from_slice(&1u16.to_be_bytes()); // exactly one question
     out[8..10].copy_from_slice(&0u16.to_be_bytes());
     out[10..12].copy_from_slice(&0u16.to_be_bytes());
-    if let Some(ip) = answer_ip {
-        out.extend_from_slice(&[0xc0, 0x0c]); // pointer to the question name
-        out.extend_from_slice(&1u16.to_be_bytes()); // type A
-        out.extend_from_slice(&1u16.to_be_bytes()); // class IN
-        out.extend_from_slice(&30u32.to_be_bytes()); // TTL
-        out.extend_from_slice(&4u16.to_be_bytes()); // rdlength
-        out.extend_from_slice(&ip.octets());
+
+    let mut answers = 0u16;
+    match (qtype, answer_ip) {
+        // A or ANY: hand back the server's address so an HTTP callback follows
+        (1, Some(ip)) | (255, Some(ip)) => {
+            out.extend_from_slice(&[0xc0, 0x0c]); // pointer to the question name
+            out.extend_from_slice(&1u16.to_be_bytes()); // type A
+            out.extend_from_slice(&1u16.to_be_bytes()); // class IN
+            out.extend_from_slice(&30u32.to_be_bytes()); // TTL
+            out.extend_from_slice(&4u16.to_be_bytes()); // rdlength
+            out.extend_from_slice(&ip.octets());
+            answers = 1;
+        }
+        // SOA: a minimal authority record for the zone apex
+        (6, _) if !apex.is_empty() => {
+            let mname = encode_name(&format!("ns.{apex}"));
+            let rname = encode_name(&format!("hostmaster.{apex}"));
+            let mut rdata = Vec::new();
+            rdata.extend_from_slice(&mname);
+            rdata.extend_from_slice(&rname);
+            rdata.extend_from_slice(&1u32.to_be_bytes()); // serial
+            rdata.extend_from_slice(&3600u32.to_be_bytes()); // refresh
+            rdata.extend_from_slice(&600u32.to_be_bytes()); // retry
+            rdata.extend_from_slice(&86400u32.to_be_bytes()); // expire
+            rdata.extend_from_slice(&30u32.to_be_bytes()); // minimum
+            out.extend_from_slice(&[0xc0, 0x0c]);
+            out.extend_from_slice(&6u16.to_be_bytes()); // type SOA
+            out.extend_from_slice(&1u16.to_be_bytes()); // class IN
+            out.extend_from_slice(&30u32.to_be_bytes()); // TTL
+            out.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+            out.extend_from_slice(&rdata);
+            answers = 1;
+        }
+        _ => {}
     }
+    out[6..8].copy_from_slice(&answers.to_be_bytes());
     out
 }
 
@@ -317,8 +389,11 @@ async fn dns_server(
             let token = token_from(&name, "", &domain);
             let qt = match qtype {
                 1 => "A",
-                28 => "AAAA",
+                2 => "NS",
+                5 => "CNAME",
+                6 => "SOA",
                 16 => "TXT",
+                28 => "AAAA",
                 255 => "ANY",
                 _ => "?",
             };
@@ -329,7 +404,12 @@ async fn dns_server(
                 format!("{qt} {name}"),
                 format!("Requête DNS {qt} pour {name}"),
             );
-            let resp = build_dns_response(pkt, ip);
+            let apex = if domain.is_empty() {
+                name.clone()
+            } else {
+                domain.clone()
+            };
+            let resp = build_dns_response(pkt, qtype, &apex, ip);
             let _ = sock.send_to(&resp, peer).await;
         }
     }
@@ -361,10 +441,31 @@ mod tests {
         let (name, qt) = parse_dns_question(&q).unwrap();
         assert_eq!(name, "a.b");
         assert_eq!(qt, 1);
-        let resp = build_dns_response(&q, Some("1.2.3.4".parse().unwrap()));
+        let ip = Some("1.2.3.4".parse().unwrap());
+        let resp = build_dns_response(&q, 1, "b", ip);
         assert_eq!(resp[0..2], q[0..2]); // id echoed
         assert_eq!(resp[2] & 0x80, 0x80); // QR set
         assert_eq!(u16::from_be_bytes([resp[6], resp[7]]), 1); // one answer
         assert_eq!(&resp[resp.len() - 4..], &[1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn dns_type_aware() {
+        let mut q = vec![0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
+        q.extend_from_slice(&[1, b'a', 1, b'b', 0]);
+        q.extend_from_slice(&[0, 28, 0, 1]); // AAAA, IN
+        let ip = Some("1.2.3.4".parse().unwrap());
+        // an AAAA query must not get an A record back
+        let resp = build_dns_response(&q, 28, "b", ip);
+        assert_eq!(
+            u16::from_be_bytes([resp[6], resp[7]]),
+            0,
+            "pas de A pour une requête AAAA"
+        );
+        // a SOA query gets a SOA answer even without an answer_ip
+        q.truncate(12 + 5);
+        q.extend_from_slice(&[0, 6, 0, 1]); // SOA, IN (overwrites qtype/class)
+        let soa = build_dns_response(&q, 6, "oob.example", None);
+        assert_eq!(u16::from_be_bytes([soa[6], soa[7]]), 1, "une réponse SOA");
     }
 }

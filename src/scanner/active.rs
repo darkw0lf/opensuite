@@ -314,6 +314,10 @@ impl Auditor {
             self.redirect(raw, p).await;
             self.crlf(raw, p).await;
         }
+        // out-of-band (SSRF / blind injection) probes, once per request
+        if !self.cancelled() {
+            self.ssrf_oob(raw, &pts).await;
+        }
     }
 
     async fn xss(&self, raw: &[u8], p: &Point, _base: &Sent) {
@@ -595,6 +599,109 @@ impl Auditor {
                 "Refuser \\r et \\n dans toute valeur reprise dans un en-tête.", 113);
         }
     }
+
+    /// Plants Collaborator payloads in URL-looking parameters and SSRF-prone
+    /// headers. The callback, if any, is correlated into an issue by the
+    /// out-of-band correlator. No-op unless the Collaborator is enabled.
+    async fn ssrf_oob(&self, raw: &[u8], points: &[Point]) {
+        if !self.app.collab.config.read().unwrap().enabled {
+            return;
+        }
+        for p in points {
+            if ssrf_candidate(&p.name, &p.value) {
+                self.plant_oob(raw, Some(p), None).await;
+            }
+        }
+        for (hdr, as_url) in [
+            ("Referer", true),
+            ("X-Forwarded-Host", false),
+            ("X-Forwarded-For", false),
+            ("True-Client-IP", false),
+            ("X-Real-IP", false),
+        ] {
+            self.plant_oob(raw, None, Some((hdr, as_url))).await;
+        }
+    }
+
+    /// Sends one request carrying a Collaborator payload (in a parameter or a
+    /// header) and registers a probe keyed on its token.
+    async fn plant_oob(&self, raw: &[u8], point: Option<&Point>, header: Option<(&str, bool)>) {
+        let pl = self.app.collab.payload();
+        let token = pl["token"].as_str().unwrap_or_default().to_string();
+        let url = pl["http"].as_str().unwrap_or_default().to_string();
+        let host = pl["host"].as_str().unwrap_or_default().to_string();
+        if token.is_empty() || url.is_empty() {
+            return;
+        }
+        let (req, vector) = match (point, header) {
+            (Some(p), _) => (
+                inject(raw, p, &url, false),
+                format!("paramètre {}", p.label()),
+            ),
+            (None, Some((h, as_url))) => {
+                let v = if as_url { &url } else { &host };
+                (http::set_header(raw, h, Some(v)), format!("en-tête {h}"))
+            }
+            _ => return,
+        };
+        self.app.collab.register_probe(
+            token,
+            crate::collaborator::Probe {
+                origin: self.svc.origin(),
+                path: Msg::new(raw).path(),
+                vector,
+            },
+        );
+        let _ = self.send(req).await;
+    }
+}
+
+/// Whether a parameter is a plausible SSRF sink (takes a URL or a host).
+fn ssrf_candidate(name: &str, value: &str) -> bool {
+    if value.starts_with("http://") || value.starts_with("https://") || value.starts_with("//") {
+        return true;
+    }
+    let n = name.to_ascii_lowercase();
+    const KEYS: &[&str] = &[
+        "url",
+        "uri",
+        "link",
+        "src",
+        "source",
+        "dest",
+        "destination",
+        "redirect",
+        "redirect_uri",
+        "next",
+        "return",
+        "returnurl",
+        "continue",
+        "target",
+        "callback",
+        "webhook",
+        "feed",
+        "rss",
+        "host",
+        "domain",
+        "site",
+        "page",
+        "load",
+        "fetch",
+        "proxy",
+        "image",
+        "imageurl",
+        "avatar",
+        "reference",
+        "open",
+        "path",
+        "document",
+        "view",
+        "window",
+        "to",
+    ];
+    KEYS.iter().any(|k| {
+        n == *k || n.ends_with(&format!("_{k}")) || n.ends_with(k) && n.len() <= k.len() + 4
+    })
 }
 
 #[cfg(test)]

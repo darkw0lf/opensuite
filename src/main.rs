@@ -93,6 +93,19 @@ enum Cmd {
         /// Délai max par requête (s)
         #[arg(long, default_value_t = 20)]
         timeout: u64,
+        /// Active le Collaborator (détection SSRF/hors-bande) sur cette adresse
+        /// HTTP, ex. 0.0.0.0:8070. Pour un vrai test public, exposez ce port.
+        #[arg(long)]
+        collab_http: Option<String>,
+        /// Domaine wildcard du Collaborator (schéma par sous-domaine), ex. oob.exemple.fr
+        #[arg(long)]
+        collab_domain: Option<String>,
+        /// Adresse d'écoute DNS du Collaborator, ex. 0.0.0.0:53
+        #[arg(long)]
+        collab_dns: Option<String>,
+        /// IP publique renvoyée dans les réponses DNS du Collaborator
+        #[arg(long)]
+        collab_answer_ip: Option<String>,
     },
     /// Exporte le certificat de la CA (PEM)
     Ca {
@@ -164,9 +177,19 @@ async fn main() -> Result<()> {
             json,
             fail_on,
             timeout,
+            collab_http,
+            collab_domain,
+            collab_dns,
+            collab_answer_ip,
         }) => {
+            let collab = CollabOpts {
+                http: collab_http,
+                domain: collab_domain,
+                dns: collab_dns,
+                answer_ip: collab_answer_ip,
+            };
             headless_scan(
-                dir, url, tier, scope, headers, cookies, html, json, fail_on, timeout,
+                dir, url, tier, scope, headers, cookies, html, json, fail_on, timeout, collab,
             )
             .await
         }
@@ -206,6 +229,9 @@ async fn run(dir: PathBuf, args: RunArgs) -> Result<()> {
             }
         });
     }
+
+    // correlate out-of-band callbacks (SSRF probes) into issues
+    scanner::spawn_oob_correlator(app.clone());
 
     let proxy_app = app.clone();
     let proxy_addr = args.proxy;
@@ -261,6 +287,13 @@ async fn shutdown_signal() {
     }
 }
 
+struct CollabOpts {
+    http: Option<String>,
+    domain: Option<String>,
+    dns: Option<String>,
+    answer_ip: Option<String>,
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn headless_scan(
     dir: PathBuf,
@@ -273,9 +306,23 @@ async fn headless_scan(
     json: Option<PathBuf>,
     fail_on: FailOn,
     timeout: u64,
+    collab: CollabOpts,
 ) -> Result<()> {
     let ca = ca::CertificateAuthority::load_or_create(&dir)?;
     let app = state::App::new(ca, dir, random_token());
+    let collab_on = collab.http.is_some();
+    if let Some(http) = collab.http {
+        *app.collab.config.write().unwrap() = collaborator::CollabConfig {
+            enabled: true,
+            domain: collab.domain.unwrap_or_default(),
+            http_bind: http,
+            dns_bind: collab.dns.unwrap_or_default(),
+            answer_ip: collab.answer_ip.unwrap_or_default(),
+        };
+        app.collab.restart().context("démarrage du Collaborator")?;
+        scanner::spawn_oob_correlator(app.clone());
+        eprintln!("Collaborator actif pour la détection hors-bande (SSRF).");
+    }
     {
         let mut c = app.config.write().unwrap();
         c.timeout_secs = timeout;
@@ -330,6 +377,11 @@ async fn headless_scan(
         if done {
             break;
         }
+    }
+    // let late out-of-band callbacks arrive and be correlated
+    if collab_on {
+        eprintln!("Attente des rappels hors-bande (5 s)…");
+        tokio::time::sleep(Duration::from_secs(5)).await;
     }
     if let Some(msg) = app
         .scans

@@ -28,11 +28,11 @@ le Collaborator (hors-bande), le Race et un moteur d'extensions scriptables.
 | Rapport | ✅ | HTML et JSON |
 | **Intruder** | ✅ | Sniper, Battering ram, Pitchfork, Cluster bomb ; positions `§`, jeux (liste/nombres/force brute), traitement, grep-match et grep-extract |
 | **Sequencer** | ✅ | Capture live ou jetons collés ; entropie de Shannon par position, bits effectifs, doublons |
-| **Collaborator** | ✅ | Serveur d'interactions hors-bande HTTP + DNS, payloads à jeton unique, corrélation |
-| **Race** | ✅ | Synchronisation dernier octet (HTTP/1.1) et mode parallèle |
+| **Collaborator** | ✅ | Serveur hors-bande HTTP + DNS wildcard (A/ANY/SOA), payloads à jeton unique, corrélation, et contrôle SSRF/aveugle intégré au scanner |
+| **Race** | ✅ | Single-packet HTTP/2 (attaque single-packet de Kettle), synchronisation dernier octet (HTTP/1.1), mode parallèle |
 | **Extensions** | ✅ | Scripts Rhai : `process_request`, `process_response`, `passive_check` ; bac à sable sans fichier ni réseau |
 | **HTTP/2** | ✅ | Interception via ALPN `h2` côté navigateur, hop amont en HTTP/1.1 |
-| Intruder (clustering live), Collaborator public hébergé, HTTP/2 amont | ⚠️ | Voir « Limites » |
+| HTTP/2 amont, HTTP/3 | ⚠️ | Voir « Limites » |
 
 ## Installation
 
@@ -131,18 +131,71 @@ donnerait une fausse certitude.
 Serveur d'interactions hors-bande, pour les vulnérabilités aveugles (SSRF, XXE,
 injections aveugles). Il génère des payloads à jeton unique
 (`http://<jeton>.<domaine>/` ou `http://<domaine>/<jeton>`) ; toute requête HTTP
-ou tout lookup DNS reçu est journalisé et corrélé à son jeton. Pour un vrai test
-hors-bande, le serveur doit être joignable publiquement, et pour le schéma par
-sous-domaine il faut un domaine en wildcard DNS pointant vers lui ; en local il
-capte tout ce qui atteint son adresse d'écoute.
+ou tout lookup DNS reçu est journalisé et corrélé à son jeton.
+
+Le serveur DNS répond en **wildcard** : il résout n'importe quel
+`<jeton>.<domaine>` vers l'IP configurée (enregistrement A), répond aussi aux
+requêtes SOA de l'apex, laisse les autres types en NOERROR, et journalise chaque
+lookup avec son jeton — ce qui capte les exfiltrations purement DNS.
+
+**Détection SSRF automatique.** Quand le Collaborator est activé, le scanner
+plante l'adresse du serveur dans les paramètres qui ressemblent à des URL et dans
+les en-têtes propices (`Referer`, `X-Forwarded-Host`, `X-Forwarded-For`,
+`True-Client-IP`, `X-Real-IP`). Si la cible rappelle ensuite le serveur, un
+corrélateur transforme l'interaction en problème « Interaction hors-bande (SSRF /
+injection aveugle) » (CWE-918), en indiquant le vecteur exact.
+
+### Déploiement public
+
+Pour un vrai test hors-bande sur Internet, le serveur doit être joignable
+publiquement. Avec le schéma par sous-domaine :
+
+1. Louez un VPS avec une IP publique fixe (`203.0.113.9` par ex.) et un domaine
+   dédié, par ex. `oob.exemple.fr`.
+2. Chez le registraire/hébergeur DNS du domaine parent, **déléguez** la zone à ce
+   serveur : un enregistrement `NS` `oob.exemple.fr → ns.oob.exemple.fr` et un
+   `A` de collage `ns.oob.exemple.fr → 203.0.113.9`.
+3. Sur le VPS, lancez OpenSuite-rs en liant les ports publics (53/UDP pour le DNS
+   nécessite les privilèges root ou `setcap cap_net_bind_service`) :
+
+   ```sh
+   opensuite --allow-remote-ui \
+     # puis, dans l'onglet Collaborator ou via l'API :
+     #   domaine      = oob.exemple.fr
+     #   écoute HTTP  = 0.0.0.0:80
+     #   écoute DNS   = 0.0.0.0:53
+     #   IP réponse   = 203.0.113.9
+   ```
+
+   En CI, tout se passe en ligne de commande :
+
+   ```sh
+   opensuite scan https://cible.fr/ \
+     --collab-domain oob.exemple.fr --collab-dns 0.0.0.0:53 \
+     --collab-http 0.0.0.0:80 --collab-answer-ip 203.0.113.9
+   ```
+
+Lancé en local (sans domaine), le Collaborator fonctionne toujours pour tout ce
+qui peut atteindre son adresse d'écoute — pratique pour tester une SSRF vers la
+boucle locale ou le réseau interne.
 
 ## Race
 
-Test de conditions de course. Le mode **synchronisation dernier octet** ouvre
-toutes les connexions, envoie tout sauf le dernier octet de chaque requête, puis
-libère le dernier octet de toutes ensemble (la méthode HTTP/1.1 pour réduire
-l'écart entre requêtes). Le mode **parallèle** tire toutes les requêtes d'un
-coup. Les écarts de statut ou de longueur signalent une course exploitable.
+Test de conditions de course, trois modes :
+
+- **Single-packet (HTTP/2)** — l'attaque single-packet de James Kettle. Toutes
+  les requêtes passent sur **une** connexion HTTP/2 ; chacune est envoyée en
+  entier sauf sa dernière trame, puis toutes les trames finales sont libérées
+  ensemble et regroupées dans **un seul segment TCP**. Le serveur les reçoit donc
+  sans quasiment aucune gigue entre elles — bien plus serré que tout ce que
+  permet HTTP/1.1. Toutes les requêtes doivent viser le même hôte, et le serveur
+  doit parler HTTP/2 (ALPN `h2` en HTTPS). C'est le mode à privilégier.
+- **Synchronisation dernier octet (HTTP/1.1)** — ouvre toutes les connexions,
+  envoie tout sauf le dernier octet de chaque requête, puis libère le dernier
+  octet de toutes ensemble via une barrière.
+- **Parallèle** — tire toutes les requêtes d'un coup.
+
+Les écarts de statut ou de longueur entre réponses signalent une course exploitable.
 
 ## Extensions
 
@@ -232,10 +285,12 @@ répéteur et l'interception peuvent envoyer des requêtes volontairement malfor
 
 ## Limites
 
-- **HTTP/2 amont** : le hop vers le serveur cible reste en HTTP/1.1 (le
-  navigateur, lui, parle bien HTTP/2 au proxy). Un hop amont en h2 reste à faire.
-- **Collaborator** : le serveur est fourni, mais l'hébergement public et le
-  domaine wildcard DNS sont à votre charge.
+- **HTTP/2 amont (proxy)** : côté proxy, le hop vers le serveur cible reste en
+  HTTP/1.1 (le navigateur, lui, parle bien HTTP/2 au proxy). Le mode Race
+  single-packet, lui, parle bien HTTP/2 directement à la cible.
+- **Collaborator** : le logiciel gère le domaine wildcard et le DNS ; l'IP
+  publique, le VPS et la délégation DNS du domaine restent à votre charge (voir
+  « Déploiement public »).
 - **Non encore portés** : HTTP/3/QUIC, l'enregistrement/rejeu de macros de
   session, et un magasin d'extensions pré-faites.
 
