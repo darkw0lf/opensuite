@@ -2,9 +2,10 @@
 
 Portage en Rust d'[Open Suite](https://github.com/open-web-security/open-suite), l'atelier
 libre de test de sécurité web « proxy-first ». Un seul binaire, sans Java ni JVM :
-un proxy d'interception HTTP/1.1 **et HTTP/2**, une interface web locale, et un
-scanner dont les contrôles sont écrits en Rust — avec l'Intruder, le Sequencer,
-le Collaborator (hors-bande), le Race et un moteur d'extensions scriptables.
+un proxy d'interception HTTP/1.1 **et HTTP/2**, une interface locale (dans une
+**fenêtre d'application** ou un navigateur), et un scanner dont les contrôles
+sont écrits en Rust — avec l'Intruder, le Sequencer, le Collaborator (hors-bande),
+le Race et un moteur d'extensions scriptables.
 
 > ⚠️ N'utilisez cet outil que sur des applications pour lesquelles vous disposez
 > d'une autorisation écrite. L'audit actif envoie de vraies charges d'attaque.
@@ -52,8 +53,29 @@ docker run --rm -it -p 127.0.0.1:8080:8080 -p 127.0.0.1:8090:8090 -v opensuite:/
 
 ## Utilisation
 
+### Version graphique (fenêtre d'application)
+
 ```sh
-opensuite --project ~/pentests/client.opensuite.json
+opensuite gui
+```
+
+C'est aussi ce qui se lance au **double-clic** sur l'exécutable (aucun argument).
+L'interface s'ouvre alors dans sa **propre fenêtre d'application** — pas un onglet
+de navigateur avec un jeton à coller. En coulisses, OpenSuite-rs démarre le
+serveur sur un port local aléatoire, puis ouvre un navigateur Chromium (Edge,
+Chrome, Brave, Chromium) en mode `--app` avec un profil isolé : la fenêtre n'a ni
+onglets ni barre d'adresse et a sa propre icône dans la barre des tâches. Fermer
+la fenêtre arrête l'application. Aucun composant natif lourd à installer (pas de
+WebView2 SDK ni de GTK) ; sur Windows, Edge est toujours présent.
+
+Si aucun navigateur compatible n'est trouvé, l'interface s'ouvre dans le
+navigateur par défaut. Pour forcer un navigateur précis :
+`OPENSUITE_BROWSER=/chemin/vers/navigateur opensuite gui`.
+
+### Version terminal (serveur + URL)
+
+```sh
+opensuite run --project ~/pentests/client.opensuite.json
 ```
 
 Au démarrage, le terminal affiche :

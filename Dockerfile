@@ -13,4 +13,4 @@ VOLUME /data
 EXPOSE 8080 8090
 # Dans le conteneur l'interface écoute sur 0.0.0.0 : publiez-la uniquement sur la
 # boucle locale de l'hôte (-p 127.0.0.1:8090:8090). Le jeton reste exigé.
-ENTRYPOINT ["opensuite", "--proxy", "0.0.0.0:8080", "--ui", "0.0.0.0:8090", "--allow-remote-ui"]
+ENTRYPOINT ["opensuite", "run", "--proxy", "0.0.0.0:8080", "--ui", "0.0.0.0:8090", "--allow-remote-ui"]

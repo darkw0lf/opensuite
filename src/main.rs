@@ -8,6 +8,7 @@ mod collaborator;
 mod comparer;
 mod decoder;
 mod extensions;
+mod gui;
 mod h2proxy;
 mod http;
 mod intruder;
@@ -64,7 +65,9 @@ struct RunArgs {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Lance le proxy et l'interface web (par défaut)
+    /// Ouvre l'interface dans une fenêtre d'application (par défaut au double-clic)
+    Gui(RunArgs),
+    /// Lance le proxy et l'interface web, en affichant l'URL (sans fenêtre)
     Run(RunArgs),
     /// Scan sans interface : crawl + audit, rapport, code de sortie pour la CI
     Scan {
@@ -193,12 +196,14 @@ async fn main() -> Result<()> {
             )
             .await
         }
-        Some(Cmd::Run(args)) => run(dir, args).await,
-        None => run(dir, cli.run).await,
+        Some(Cmd::Gui(args)) => run(dir, args, true).await,
+        Some(Cmd::Run(args)) => run(dir, args, false).await,
+        // No subcommand (e.g. a double-click) opens the GUI window.
+        None => run(dir, cli.run, true).await,
     }
 }
 
-async fn run(dir: PathBuf, args: RunArgs) -> Result<()> {
+async fn run(dir: PathBuf, args: RunArgs, gui: bool) -> Result<()> {
     if !args.ui.ip().is_loopback() && !args.allow_remote_ui {
         anyhow::bail!("l'interface doit écouter sur la boucle locale (utilisez --allow-remote-ui pour forcer)");
     }
@@ -241,10 +246,18 @@ async fn run(dir: PathBuf, args: RunArgs) -> Result<()> {
         app: app.clone(),
         proxy_addr,
     });
-    let listener = tokio::net::TcpListener::bind(args.ui)
+    // In GUI mode the window is handed the exact URL, so an ephemeral random
+    // port avoids clashing with another instance.
+    let ui_bind = if gui && args.ui.port() == 8090 {
+        std::net::SocketAddr::from(([127, 0, 0, 1], 0))
+    } else {
+        args.ui
+    };
+    let listener = tokio::net::TcpListener::bind(ui_bind)
         .await
-        .with_context(|| format!("écoute sur {}", args.ui))?;
-    let ui_url = format!("http://{}/#token={token}", args.ui);
+        .with_context(|| format!("écoute sur {ui_bind}"))?;
+    let ui_addr = listener.local_addr().unwrap_or(ui_bind);
+    let ui_url = format!("http://{ui_addr}/#token={token}");
     println!();
     println!("  OpenSuite-rs {}", env!("CARGO_PKG_VERSION"));
     println!(
@@ -256,21 +269,68 @@ async fn run(dir: PathBuf, args: RunArgs) -> Result<()> {
     println!();
     let ui = tokio::spawn(async move { axum::serve(listener, router).await });
 
+    // GUI mode: open the UI in a dedicated application window once the server
+    // is accepting, and treat closing that window as a request to quit.
+    let window = if gui {
+        wait_until_ready(ui_addr).await;
+        let profile = dir.join("gui-profile");
+        match gui::open(&ui_url, &profile) {
+            Ok(gui::Opened::Window(child)) => {
+                println!("Fenêtre de l'application ouverte. Fermez-la pour quitter.");
+                Some(child)
+            }
+            Ok(gui::Opened::Browser) => {
+                println!("Aucun navigateur compatible trouvé : interface ouverte dans le navigateur par défaut.");
+                None
+            }
+            Err(e) => {
+                eprintln!(
+                    "Impossible d'ouvrir la fenêtre ({e}). Ouvrez l'URL ci-dessus manuellement."
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let window_closed = window_wait(window);
+
     tokio::select! {
         r = proxy => { r??; }
         r = ui => { r??; }
-        _ = shutdown_signal() => {
-            // bind first: a guard held in the `if let` would deadlock save_project
-            let path = app.project_path.read().unwrap().clone();
-            if let Some(p) = path {
-                match app.save_project(&p) {
-                    Ok(()) => println!("Projet enregistré : {}", p.display()),
-                    Err(e) => eprintln!("Échec de l'enregistrement du projet : {e:#}"),
-                }
-            }
+        _ = window_closed => {}
+        _ = shutdown_signal() => {}
+    }
+    // bind first: a guard held in the `if let` would deadlock save_project
+    let path = app.project_path.read().unwrap().clone();
+    if let Some(p) = path {
+        match app.save_project(&p) {
+            Ok(()) => println!("Projet enregistré : {}", p.display()),
+            Err(e) => eprintln!("Échec de l'enregistrement du projet : {e:#}"),
         }
     }
     Ok(())
+}
+
+/// Resolves when the UI socket starts accepting, or after a short timeout.
+async fn wait_until_ready(addr: std::net::SocketAddr) {
+    for _ in 0..50 {
+        if tokio::net::TcpStream::connect(addr).await.is_ok() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+}
+
+/// A future that resolves when the app window process exits. When there is no
+/// window (console or browser-fallback mode) it never resolves.
+async fn window_wait(window: Option<std::process::Child>) {
+    match window {
+        Some(mut child) => {
+            let _ = tokio::task::spawn_blocking(move || child.wait()).await;
+        }
+        None => std::future::pending::<()>().await,
+    }
 }
 
 /// Ctrl-C, or SIGTERM (systemd, docker stop, kill).
