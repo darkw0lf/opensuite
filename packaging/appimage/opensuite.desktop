@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=OpenSuite-rs
+Name=Open Suite
 GenericName=Web Security Testing
 Comment=Atelier de test de sécurité web (proxy, scanner, intruder, répéteur…)
 Exec=opensuite
