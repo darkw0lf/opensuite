@@ -28,15 +28,18 @@ jobs:
     strategy:
       matrix:
         include:
-          - os: ubuntu-latest
+          # ubuntu-22.04 → glibc 2.35, pour une AppImage portable
+          - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            name: opensuite-linux-x86_64
+            suffix: linux-x86_64
+            appimage: true
           - os: macos-latest
             target: aarch64-apple-darwin
-            name: opensuite-macos-arm64
+            suffix: macos-arm64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            name: opensuite-windows-x86_64.exe
+            suffix: windows-x86_64
+            ext: .exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -44,12 +47,19 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - run: cargo build --release --target ${{ matrix.target }}
-      - name: Renommer le binaire
+      - name: Rassembler les binaires (console + GUI)
         shell: bash
         run: |
-          src=target/${{ matrix.target }}/release/opensuite
-          [ -f "$src.exe" ] && src="$src.exe"
-          cp "$src" "${{ matrix.name }}"
+          mkdir -p dist
+          bin="target/${{ matrix.target }}/release"
+          cp "$bin/opensuite${{ matrix.ext }}"     "dist/opensuite-${{ matrix.suffix }}${{ matrix.ext }}"
+          cp "$bin/opensuite-gui${{ matrix.ext }}" "dist/opensuite-gui-${{ matrix.suffix }}${{ matrix.ext }}"
+      - name: Construire l'AppImage
+        if: matrix.appimage
+        run: |
+          OPENSUITE_BIN="target/${{ matrix.target }}/release/opensuite" \
+            bash packaging/appimage/build-appimage.sh
+          cp OpenSuite-rs-x86_64.AppImage dist/
       - uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.name }}
+          files: dist/*

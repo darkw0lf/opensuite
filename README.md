@@ -37,11 +37,42 @@ le Race et un moteur d'extensions scriptables.
 
 ## Installation
 
+### Binaires pré-compilés
+
+Chaque version publie, pour Linux, macOS et Windows, deux exécutables :
+
+- `opensuite` (`.exe` sous Windows) — version **console** (sous-commandes `run`,
+  `scan`, `ca`).
+- `opensuite-gui` (`opensuite-gui.exe` sous Windows) — version **graphique** :
+  double-cliquez, l'interface s'ouvre dans sa propre fenêtre. Sous Windows cet
+  `.exe` est compilé pour le sous-système « windows », donc **aucune console**
+  n'apparaît.
+
+Et pour Linux, un **AppImage** : un fichier unique, exécutable sans installation.
+
+```sh
+chmod +x OpenSuite-rs-x86_64.AppImage
+./OpenSuite-rs-x86_64.AppImage          # ouvre la fenêtre de l'application
+./OpenSuite-rs-x86_64.AppImage scan …   # les sous-commandes fonctionnent aussi
+```
+
+L'AppImage requiert une glibc ≥ 2.35 (publié depuis Ubuntu 22.04) et, pour la
+fenêtre, un navigateur Chromium présent sur la machine (Edge/Chrome/Brave/
+Chromium) ; sinon il bascule sur le navigateur par défaut.
+
+### Compilation depuis les sources
+
 ```sh
 git clone https://github.com/darkw0lf/opensuite
 cd opensuite
 cargo build --release
-./target/release/opensuite
+./target/release/opensuite            # ou opensuite-gui pour la fenêtre
+```
+
+Construire l'AppImage soi-même :
+
+```sh
+bash packaging/appimage/build-appimage.sh   # produit OpenSuite-rs-x86_64.AppImage
 ```
 
 Ou avec Docker :

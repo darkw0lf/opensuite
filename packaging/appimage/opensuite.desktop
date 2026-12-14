@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OpenSuite-rs
+GenericName=Web Security Testing
+Comment=Atelier de test de sécurité web (proxy, scanner, intruder, répéteur…)
+Exec=opensuite
+Icon=opensuite
+Terminal=false
+Categories=Development;Security;Network;
+Keywords=proxy;security;pentest;scanner;http;
