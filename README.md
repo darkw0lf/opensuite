@@ -347,6 +347,13 @@ répéteur et l'interception peuvent envoyer des requêtes volontairement malfor
 - **Non encore portés** : HTTP/3/QUIC, l'enregistrement/rejeu de macros de
   session, et un magasin d'extensions pré-faites.
 
+## Support de cours
+
+Un support de formation complet (concepts + 12 TP, ~1 journée) accompagne le
+projet dans [`docs/`](docs/) : le [cours](docs/cours-open-suite.md), les
+[diapositives Marp](docs/diapositives-open-suite.md) et une
+[cible vulnérable](docs/lab/) pour les travaux pratiques.
+
 ## Tests
 
 ```sh
