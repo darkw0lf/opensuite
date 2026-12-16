@@ -433,7 +433,9 @@ tr.hl-red td{background:#4a2224}tr.hl-orange td{background:#4a3520}tr.hl-yellow 
         <label>Délai par requête (s)</label><input type="number" id="optTimeout" min="1" max="600" style="width:90px">
         <label>Analyse passive</label><label><input type="checkbox" id="optPassive"> Analyser tout le trafic du périmètre (ou tout, sans périmètre)</label>
         <label>Historique</label><label><input type="checkbox" id="optScopeOnly"> N'enregistrer que le trafic du périmètre</label>
-        <label>HTTP/2</label><label><input type="checkbox" id="optHttp2"> Intercepter le HTTP/2 (ALPN h2)</label>
+        <label>HTTP/2 (navigateur)</label><label><input type="checkbox" id="optHttp2"> Intercepter le HTTP/2 (ALPN h2)</label>
+        <label>HTTP/2 amont</label><label><input type="checkbox" id="optUpstreamHttp2"> Parler HTTP/2 au serveur cible s'il le propose (sinon HTTP/1.1, fidélité octet par octet)</label>
+        <label>HTTP/3 (QUIC)</label><label><input type="checkbox" id="optStripAltSvc"> Retirer l'en-tête Alt-Svc des réponses (empêche le passage silencieux en HTTP/3, non interceptable)</label>
         <label>TLS pass-through</label><textarea id="optPass" style="height:60px" placeholder="une regex d'hôte par ligne, ex. .*\.googleapis\.com"></textarea>
       </div></div>
     <div class="box"><h2>Règles d'interception des requêtes</h2><div id="reqRules"></div></div>
@@ -1044,12 +1046,12 @@ function mrEditor(box, list){
 }
 function renderConfig(){
   const c = S.config; if (!c) return;
-  $('#optTimeout').value=c.timeout_secs; $('#optPassive').checked=c.passive_scan; $('#optScopeOnly').checked=c.history_in_scope_only; $('#optPass').value=c.tls_passthrough.join('\n'); $('#optHttp2').checked=c.http2!==false;
+  $('#optTimeout').value=c.timeout_secs; $('#optPassive').checked=c.passive_scan; $('#optScopeOnly').checked=c.history_in_scope_only; $('#optPass').value=c.tls_passthrough.join('\n'); $('#optHttp2').checked=c.http2!==false; $('#optUpstreamHttp2').checked=!!c.upstream_http2; $('#optStripAltSvc').checked=c.strip_alt_svc!==false;
   rulesEditor($('#reqRules'), c.request_rules, REQ_ITEMS); rulesEditor($('#respRules'), c.response_rules, RESP_ITEMS); mrEditor($('#mrRules'), c.match_replace);
   renderScopeList();
 }
 $('#optSave').onclick = async()=>{
-  const c=S.config; c.timeout_secs=Math.max(1,parseInt($('#optTimeout').value,10)||30); c.passive_scan=$('#optPassive').checked; c.history_in_scope_only=$('#optScopeOnly').checked; c.http2=$('#optHttp2').checked;
+  const c=S.config; c.timeout_secs=Math.max(1,parseInt($('#optTimeout').value,10)||30); c.passive_scan=$('#optPassive').checked; c.history_in_scope_only=$('#optScopeOnly').checked; c.http2=$('#optHttp2').checked; c.upstream_http2=$('#optUpstreamHttp2').checked; c.strip_alt_svc=$('#optStripAltSvc').checked;
   c.tls_passthrough=$('#optPass').value.split('\n').map(s=>s.trim()).filter(Boolean);
   try { await api('PUT','/config',c); toast('Paramètres appliqués'); } catch(e){ toast(e.message,true); }
 };

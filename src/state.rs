@@ -200,6 +200,14 @@ pub struct Config {
     /// Advertise HTTP/2 (ALPN h2) to the browser and intercept it.
     #[serde(default = "default_true")]
     pub http2: bool,
+    /// Speak HTTP/2 to the upstream server when it offers it (ALPN h2).
+    /// Off by default: HTTP/1.1 preserves byte-for-byte request fidelity.
+    #[serde(default)]
+    pub upstream_http2: bool,
+    /// Strip `Alt-Svc` from responses so clients can't silently switch to
+    /// HTTP/3 (QUIC) behind the proxy and escape interception.
+    #[serde(default = "default_true")]
+    pub strip_alt_svc: bool,
 }
 
 fn default_true() -> bool {
@@ -220,6 +228,8 @@ impl Default for Config {
             history_in_scope_only: false,
             timeout_secs: 30,
             http2: true,
+            upstream_http2: false,
+            strip_alt_svc: true,
         }
     }
 }

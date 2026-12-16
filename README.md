@@ -32,8 +32,8 @@ le Race et un moteur d'extensions scriptables.
 | **Collaborator** | ✅ | Serveur hors-bande HTTP + DNS wildcard (A/ANY/SOA), payloads à jeton unique, corrélation, et contrôle SSRF/aveugle intégré au scanner |
 | **Race** | ✅ | Single-packet HTTP/2 (attaque single-packet de Kettle), synchronisation dernier octet (HTTP/1.1), mode parallèle |
 | **Extensions** | ✅ | Scripts Rhai : `process_request`, `process_response`, `passive_check` ; bac à sable sans fichier ni réseau |
-| **HTTP/2** | ✅ | Interception via ALPN `h2` côté navigateur, hop amont en HTTP/1.1 |
-| HTTP/2 amont, HTTP/3 | ⚠️ | Voir « Limites » |
+| **HTTP/2** | ✅ | Interception ALPN `h2` côté navigateur **et** HTTP/2 amont optionnel vers la cible |
+| **HTTP/3** | ✅ | Rétrogradation par retrait d'`Alt-Svc` pour garder le trafic interceptable (voir ci-dessous) |
 
 ## Installation
 
@@ -336,16 +336,27 @@ ui/index.html   interface web (HTML/JS sans dépendance, embarquée dans le bina
 Les messages sont conservés octet pour octet, comme dans l'original : le
 répéteur et l'interception peuvent envoyer des requêtes volontairement malformées.
 
+## HTTP/2 amont et HTTP/3
+
+- **HTTP/2 amont** : option *HTTP/2 amont* (Paramètres). Quand elle est active et
+  que le serveur cible propose `h2` (ALPN), le proxy lui parle en HTTP/2 ;
+  sinon il reste en HTTP/1.1. Désactivée par défaut, car le HTTP/1.1 préserve la
+  requête **octet par octet** (utile pour envoyer des requêtes volontairement
+  malformées). Le mode Race single-packet parle lui aussi HTTP/2 à la cible.
+- **HTTP/3 (QUIC)** : comme les proxys d'interception du marché, Open Suite ne
+  fait pas de MITM direct du HTTP/3 (QUIC/UDP n'est pas tunnelable via `CONNECT`).
+  À la place, l'option *HTTP/3 (QUIC)* retire l'en-tête **`Alt-Svc`** des
+  réponses (activée par défaut) : le client ne bascule pas en HTTP/3 derrière le
+  proxy et tout le trafic reste **interceptable** en HTTP/1.1 ou HTTP/2.
+
 ## Limites
 
-- **HTTP/2 amont (proxy)** : côté proxy, le hop vers le serveur cible reste en
-  HTTP/1.1 (le navigateur, lui, parle bien HTTP/2 au proxy). Le mode Race
-  single-packet, lui, parle bien HTTP/2 directement à la cible.
 - **Collaborator** : le logiciel gère le domaine wildcard et le DNS ; l'IP
   publique, le VPS et la délégation DNS du domaine restent à votre charge (voir
   « Déploiement public »).
-- **Non encore portés** : HTTP/3/QUIC, l'enregistrement/rejeu de macros de
-  session, et un magasin d'extensions pré-faites.
+- **Non encore portés** : la récupération depuis une origine **uniquement**
+  HTTP/3 (rare — ces serveurs offrent aussi h2), l'enregistrement/rejeu de macros
+  de session, et un magasin d'extensions pré-faites.
 
 ## Support de cours
 

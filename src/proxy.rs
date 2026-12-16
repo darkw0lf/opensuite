@@ -310,13 +310,15 @@ async fn hold(
 /// returns what goes back to the browser. `proto` tags the history entry
 /// (e.g. "HTTP/2"); `None` means HTTP/1.x.
 pub async fn exchange(app: &Arc<App>, svc: &Service, raw: Vec<u8>, proto: Option<&str>) -> Vec<u8> {
-    let (mr, exts, intercept_req, timeout) = {
+    let (mr, exts, intercept_req, timeout, upstream_h2, strip_alt_svc) = {
         let c = app.config.read().unwrap();
         (
             c.match_replace.clone(),
             app.extensions.read().unwrap().clone(),
             c.intercept_requests,
             Duration::from_secs(c.timeout_secs),
+            c.upstream_http2,
+            c.strip_alt_svc,
         )
     };
     let proto = proto.map(|s| s.to_string());
@@ -368,7 +370,7 @@ pub async fn exchange(app: &Arc<App>, svc: &Service, raw: Vec<u8>, proto: Option
         }
     }
 
-    let result = client::send(svc, &request, timeout).await;
+    let result = client::send_proto(svc, &request, timeout, upstream_h2).await;
     let (mut response, elapsed, ip, error) = match result {
         Ok(x) => (x.response, x.elapsed_ms, x.remote_ip, None),
         Err(e) => {
@@ -392,6 +394,10 @@ pub async fn exchange(app: &Arc<App>, svc: &Service, raw: Vec<u8>, proto: Option
             return resp;
         }
     };
+    if strip_alt_svc {
+        // Prevent the client from upgrading to HTTP/3 (QUIC) out of band.
+        response = http::set_header(&response, "Alt-Svc", None);
+    }
     response = rules::apply_all(&mr, &response, false);
     if exts.iter().any(|e| e.enabled) {
         response = crate::extensions::apply_response(&exts, response);

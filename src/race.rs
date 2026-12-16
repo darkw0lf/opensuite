@@ -352,7 +352,7 @@ async fn run_single_packet(
     if items.iter().any(|(s, _)| *s != svc) {
         bail!("single-packet : toutes les requêtes doivent viser le même hôte, port et protocole");
     }
-    let (stream, alpn) = client::connect_alpn(&svc, timeout, &[b"h2"]).await?;
+    let (stream, alpn, _) = client::connect_alpn(&svc, timeout, &[b"h2"]).await?;
     if svc.secure && alpn != b"h2" {
         bail!("le serveur n'a pas négocié HTTP/2 (ALPN h2) — utilisez le mode last-byte");
     }
